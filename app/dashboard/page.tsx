@@ -2,12 +2,19 @@ import Link from "next/link"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   Add01Icon,
+  ArrowRight01Icon,
+  Calendar01Icon,
   Car01Icon,
+  MoneyBag01Icon,
   Tick02Icon,
   Time01Icon,
   Wrench01Icon,
 } from "@hugeicons/core-free-icons"
 
+import { PageContainer, PageHeader } from "@/components/page-header"
+import { StatCard, StatGrid } from "@/components/stat-card"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -15,45 +22,27 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
-import { getVehicleStats } from "@/services/vehicles"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress"
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item"
 import { getCurrentUser } from "@/services/auth"
-
-type StatTone = "primary" | "emerald" | "amber" | "red"
-
-type Stat = {
-  title: string
-  value: number
-  icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
-  note: string
-  tone: StatTone
-}
-const TONE_STYLES: Record<
-  StatTone,
-  { icon: string; bar: string; border: string }
-> = {
-  primary: {
-    icon: "bg-blue-500/10 text-blue-500",
-    bar: "bg-blue-500",
-    border: "border-blue-500/30",
-  },
-  emerald: {
-    icon: "bg-emerald-500/10 text-emerald-500",
-    bar: "bg-emerald-500",
-    border: "border-emerald-500/30",
-  },
-  amber: {
-    icon: "bg-amber-500/10 text-amber-500",
-    bar: "bg-amber-500",
-    border: "border-amber-500/30",
-  },
-  red: {
-    icon: "bg-red-500/10 text-red-500",
-    bar: "bg-red-500",
-    border: "border-red-500/30",
-  },
-}
+import { listPagos } from "@/services/payments"
+import { listReservations } from "@/services/reservations"
+import { getVehicleStats } from "@/services/vehicles"
 
 function formatToday() {
   const formatted = new Intl.DateTimeFormat("es-DO", {
@@ -64,204 +53,157 @@ function formatToday() {
   return formatted.charAt(0).toUpperCase() + formatted.slice(1)
 }
 
+function percent(value: number, total: number) {
+  return total > 0 ? Math.round((value / total) * 100) : 0
+}
+
 export default async function DashboardPage() {
-  const [{ total, available, inUse, maintenance }, user] = await Promise.all([
+  const [vehicleStats, user, reservations, pagos] = await Promise.all([
     getVehicleStats(),
     getCurrentUser(),
+    listReservations(),
+    listPagos(),
   ])
-
+  const { total, available, inUse, maintenance } = vehicleStats
   const firstName = user?.displayName?.split(" ")[0] ?? "de nuevo"
 
-  const stats: Stat[] = [
+  const pendingApproval = reservations.filter((r) => r.status === "pendiente").length
+  const paymentsToReview = pagos.filter((p) => p.estado === "pendiente").length
+  const toDeliver = reservations.filter((r) => r.status === "confirmada").length
+
+  const tasks = [
     {
-      title: "Total vehículos",
-      value: total,
+      title: "Reservas por aprobar",
+      description: "Solicitudes nuevas de clientes.",
+      count: pendingApproval,
+      href: "/dashboard/reservas",
+      icon: Calendar01Icon,
+    },
+    {
+      title: "Pagos por revisar",
+      description: "Transferencias o efectivo reportados.",
+      count: paymentsToReview,
+      href: "/dashboard/pagos",
+      icon: MoneyBag01Icon,
+    },
+    {
+      title: "Vehículos por entregar",
+      description: "Reservas pagadas y confirmadas.",
+      count: toDeliver,
+      href: "/dashboard/reservas",
       icon: Car01Icon,
-      note: "Flota registrada",
-      tone: "primary",
-    },
-    {
-      title: "Disponibles",
-      value: available,
-      icon: Tick02Icon,
-      note: "Listos para alquilar",
-      tone: "emerald",
-    },
-    {
-      title: "En uso",
-      value: inUse,
-      icon: Time01Icon,
-      note: "Reservas activas",
-      tone: "amber",
-    },
-    {
-      title: "Mantenimiento",
-      value: maintenance,
-      icon: Wrench01Icon,
-      note: "En servicio",
-      tone: "red",
     },
   ]
 
   return (
+    <PageContainer>
+      <PageHeader
+        title={`Hola, ${firstName}`}
+        description={formatToday()}
+        actions={
+          <Button nativeButton={false} render={<Link href="/dashboard/vehicles/new" />}>
+            <HugeiconsIcon icon={Add01Icon} strokeWidth={2} data-icon="inline-start" />
+            Crear vehículo
+          </Button>
+        }
+      />
 
-    <div className="flex flex-1 flex-col gap-6 p-6">
-      <div className="flex flex-col gap-0.5">
-        <h1 className="text-2xl font-bold tracking-tight">
-          Hola, {firstName}
-        </h1>
-        <p className="text-sm text-muted-foreground">{formatToday()}</p>
-      </div>
+      <StatGrid>
+        <StatCard label="Total vehículos" value={total} icon={Car01Icon} hint="Flota registrada" tone="blue" />
+        <StatCard
+          label="Disponibles"
+          value={available}
+          icon={Tick02Icon}
+          tone="emerald"
+          hint={`${percent(available, total)}% de la flota`}
+        />
+        <StatCard
+          label="En uso"
+          value={inUse}
+          icon={Time01Icon}
+          tone="amber"
+          hint={`${percent(inUse, total)}% de la flota`}
+        />
+        <StatCard
+          label="Mantenimiento"
+          value={maintenance}
+          icon={Wrench01Icon}
+          tone="red"
+          hint={`${percent(maintenance, total)}% de la flota`}
+        />
+      </StatGrid>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <Card
-            key={stat.title}
-            className={`gap-3 rounded-2xl border p-5 transition-shadow hover:shadow-md ${TONE_STYLES[stat.tone].border}`}
-          >
-            <CardContent className="flex flex-col gap-2 p-0">
-              <div className="flex items-start justify-between">
-                <p className="text-sm font-medium text-muted-foreground">
-                  {stat.title}
-                </p>
-                <div
-                  className={`inline-flex size-9 items-center justify-center rounded-full ${TONE_STYLES[stat.tone].icon}`}
-                >
-                  <HugeiconsIcon
-                    icon={stat.icon}
-                    strokeWidth={1.75}
-                    className="size-4"
-                  />
-                </div>
-              </div>
-              <p className="text-3xl font-bold tracking-tight">
-                {stat.value}
-              </p>
-              <p className="text-xs text-muted-foreground">{stat.note}</p>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  className={`h-full rounded-full ${TONE_STYLES[stat.tone].bar}`}
-                  style={{
-                    width: total > 0 ? `${(stat.value / total) * 100}%` : "0%",
-                  }}
-                />
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {total > 0 && (
-        <Card className="gap-4 rounded-2xl p-6">
-          <CardHeader className="p-0">
-            <CardTitle className="text-base">Estado de la flota</CardTitle>
-            <CardDescription>
-              Distribución actual de tus {total} vehículo
-              {total === 1 ? "" : "s"} por estado.
-            </CardDescription>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Pendientes</CardTitle>
+            <CardDescription>Lo que necesita tu atención hoy.</CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-3 p-0">
-            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
-              {available > 0 && (
-                <div
-                  className={TONE_STYLES.emerald.bar}
-                  style={{ width: `${(available / total) * 100}%` }}
-                />
-              )}
-              {inUse > 0 && (
-                <div
-                  className={TONE_STYLES.amber.bar}
-                  style={{ width: `${(inUse / total) * 100}%` }}
-                />
-              )}
-              {maintenance > 0 && (
-                <div
-                  className={TONE_STYLES.red.bar}
-                  style={{ width: `${(maintenance / total) * 100}%` }}
-                />
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
-              <LegendItem
-                tone="emerald"
-                label={`Disponibles (${available})`}
-              />
-              <LegendItem tone="amber" label={`En uso (${inUse})`} />
-              <LegendItem
-                tone="red"
-                label={`Mantenimiento (${maintenance})`}
-              />
-            </div>
+          <CardContent className="flex flex-col gap-2">
+            {tasks.map((task) => (
+              <Item key={task.title} variant="outline" render={<Link href={task.href} />}>
+                <ItemMedia variant="icon">
+                  <HugeiconsIcon icon={task.icon} strokeWidth={2} />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{task.title}</ItemTitle>
+                  <ItemDescription>{task.description}</ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Badge variant={task.count > 0 ? "default" : "secondary"}>{task.count}</Badge>
+                  <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} />
+                </ItemActions>
+              </Item>
+            ))}
           </CardContent>
         </Card>
-      )}
 
-      <Separator className="my-0" />
-
-      <Card className="gap-4 rounded-2xl p-6">
-        <CardHeader className="p-0">
-          <CardTitle>Flota de vehículos</CardTitle>
-          <CardDescription>
-            Gestiona los vehículos de tu empresa. Ve a la sección de vehículos
-            para crear nuevos registros o administrar los existentes.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col items-center justify-center gap-4 p-0 pt-2 text-center">
-          <div className="inline-flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <HugeiconsIcon
-              icon={Car01Icon}
-              strokeWidth={1.75}
-              className="size-6"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <p className="text-base font-semibold">
-              {total === 0
-                ? "Aún no hay vehículos"
-                : `${total} vehículo${total === 1 ? "" : "s"} registrado${total === 1 ? "" : "s"}`}
-            </p>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              {total === 0
-                ? "Comienza creando tu primer vehículo para empezar a gestionar tu flota."
-                : "Puedes gestionar el estado de cada vehículo desde la tabla."}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <Button
-              variant="outline"
-              size="lg"
-              className="rounded-full"
-              nativeButton={false}
-              render={<Link href="/dashboard/vehicles" />}
-            >
-              Ver vehículos
-            </Button>
-            <Button
-              variant="default"
-              size="lg"
-              className="rounded-full"
-              nativeButton={false}
-              render={<Link href="/dashboard/vehicles/new" />}
-            >
-              <HugeiconsIcon icon={Add01Icon} strokeWidth={1.75} />
-              {total === 0
-                ? "Crear primer vehículo"
-                : "Crear vehículo"}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  )
-}
-function LegendItem({ tone, label }: { tone: StatTone; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span
-        className={`size-2 rounded-full ${TONE_STYLES[tone].bar}`}
-        aria-hidden
-      />
-      {label}
-    </span>
+        <Card>
+          <CardHeader>
+            <CardTitle>Estado de la flota</CardTitle>
+            <CardDescription>
+              {total > 0
+                ? `Distribución de tus ${total} vehículo${total === 1 ? "" : "s"} por estado.`
+                : "Aún no tienes vehículos registrados."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {total > 0 ? (
+              <div className="flex flex-col gap-5">
+                {[
+                  { label: "Disponibles", value: available },
+                  { label: "En uso", value: inUse },
+                  { label: "Mantenimiento", value: maintenance },
+                ].map((row) => (
+                  <Progress key={row.label} value={percent(row.value, total)}>
+                    <ProgressLabel>
+                      {row.label} ({row.value})
+                    </ProgressLabel>
+                    <ProgressValue className="ml-auto" />
+                  </Progress>
+                ))}
+              </div>
+            ) : (
+              <Empty className="p-6">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <HugeiconsIcon icon={Car01Icon} strokeWidth={2} />
+                  </EmptyMedia>
+                  <EmptyTitle>Sin vehículos</EmptyTitle>
+                  <EmptyDescription>
+                    Crea tu primer vehículo para empezar a recibir reservas.
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button nativeButton={false} render={<Link href="/dashboard/vehicles/new" />}>
+                    Crear primer vehículo
+                  </Button>
+                </EmptyContent>
+              </Empty>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </PageContainer>
   )
 }

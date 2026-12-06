@@ -59,7 +59,7 @@ export default async function ReservationDetailPage({ params }: Props) {
   const cover = reservation.vehicle?.image_urls[0] ?? null
 
   return (
-    <div className="flex flex-1 flex-col gap-6 p-6">
+    <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
       <BackButton
         fallbackHref="/dashboard/reservas"
         label="Volver a reservas"

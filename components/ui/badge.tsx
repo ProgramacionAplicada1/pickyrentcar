@@ -19,6 +19,16 @@ const badgeVariants = cva(
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // Tonos de estado del panel (colores originales, ver app/globals.css).
+        blue: "border-tone-blue/25 bg-tone-blue/10 text-tone-blue",
+        emerald: "border-tone-emerald/25 bg-tone-emerald/10 text-tone-emerald",
+        amber: "border-tone-amber/25 bg-tone-amber/10 text-tone-amber",
+        red: "border-tone-red/25 bg-tone-red/10 text-tone-red",
+        cyan: "border-tone-cyan/25 bg-tone-cyan/10 text-tone-cyan",
+        orange: "border-tone-orange/25 bg-tone-orange/10 text-tone-orange",
+        violet: "border-tone-violet/25 bg-tone-violet/10 text-tone-violet",
+        teal: "border-tone-teal/25 bg-tone-teal/10 text-tone-teal",
+        sky: "border-tone-sky/25 bg-tone-sky/10 text-tone-sky",
       },
     },
     defaultVariants: {

@@ -1,8 +1,9 @@
+import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { SiteHeader } from "@/components/site-header"
-import { SidebarToggleProvider } from "@/components/sidebar-toggle-context"
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { getCurrentUser } from "@/services/auth"
 
 export default async function DashboardLayout({
@@ -20,19 +21,19 @@ export default async function DashboardLayout({
     redirect("/catalogo")
   }
 
+  // El componente Sidebar de shadcn guarda abierto/cerrado en esta cookie.
+  const cookieStore = await cookies()
+  const defaultOpen = cookieStore.get("sidebar_state")?.value !== "false"
+
   return (
-    <SidebarToggleProvider>
-      <div className="flex h-svh w-full overflow-hidden">
-        <AppSidebar />
-
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-muted/30">
-          <SiteHeader />
-
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {children}
-          </div>
-        </main>
-      </div>
-    </SidebarToggleProvider>
+    <SidebarProvider defaultOpen={defaultOpen}>
+      <AppSidebar
+        user={{ name: user.displayName, email: user.email, avatarUrl: user.avatarUrl }}
+      />
+      <SidebarInset className="min-w-0 bg-muted/30">
+        <SiteHeader />
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      </SidebarInset>
+    </SidebarProvider>
   )
 }

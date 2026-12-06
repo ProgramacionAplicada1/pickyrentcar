@@ -1,4 +1,5 @@
 import { HugeiconsIcon } from "@hugeicons/react";
+import { PageContainer, PageHeader } from "@/components/page-header"
 import { MoneyBag01Icon } from "@hugeicons/core-free-icons";
 
 import { Badge } from "@/components/ui/badge";
@@ -41,11 +42,11 @@ const ESTADO_LABEL: Record<PagoEstado, string> = {
 
 const ESTADO_VARIANT: Record<
   PagoEstado,
-  "default" | "secondary" | "destructive" | "outline"
+  NonNullable<React.ComponentProps<typeof Badge>["variant"]>
 > = {
-  pendiente: "outline",
-  completado: "default",
-  fallido: "destructive",
+  pendiente: "amber",
+  completado: "emerald",
+  fallido: "red",
   reembolsado: "secondary",
 };
 
@@ -86,14 +87,11 @@ export default async function PagosPage() {
   const totalCobrado = completados.reduce((acc, pago) => acc + pago.monto, 0);
 
   return (
-    <div className="flex flex-1 flex-col gap-6 p-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Pagos</h1>
-        <p className="text-sm text-muted-foreground">
-          Confirma los pagos reportados por los clientes y consulta el
-          historial de pagos recibidos.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="Pagos"
+        description="Confirma los pagos reportados por los clientes y consulta el historial."
+      />
 
       <Tabs defaultValue="pendientes">
         <TabsList>
@@ -140,7 +138,7 @@ export default async function PagosPage() {
           />
         </TabsContent>
       </Tabs>
-    </div>
+    </PageContainer>
   );
 }
 

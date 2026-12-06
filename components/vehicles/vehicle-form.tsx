@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -193,11 +194,13 @@ export function VehicleForm({ mode, vehicleId, initialData }: Props) {
                 <SelectValue>{brand}</SelectValue>
               </SelectTrigger>
               <SelectContent>
+                <SelectGroup>
                 {VEHICLE_BRANDS.map((value) => (
                   <SelectItem key={value} value={value}>
                     {value}
                   </SelectItem>
                 ))}
+                </SelectGroup>
               </SelectContent>
             </Select>
             <input type="hidden" name="brand" value={brand} />
@@ -219,11 +222,13 @@ export function VehicleForm({ mode, vehicleId, initialData }: Props) {
                 <SelectValue>{model}</SelectValue>
               </SelectTrigger>
               <SelectContent>
+                <SelectGroup>
                 {modelsForBrand.map((value) => (
                   <SelectItem key={value} value={value}>
                     {value}
                   </SelectItem>
                 ))}
+                </SelectGroup>
               </SelectContent>
             </Select>
             <input type="hidden" name="model" value={model} />
@@ -266,11 +271,13 @@ export function VehicleForm({ mode, vehicleId, initialData }: Props) {
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
+                <SelectGroup>
                 {VEHICLE_COLORS.map((value) => (
                   <SelectItem key={value} value={value}>
                     {value}
                   </SelectItem>
                 ))}
+                </SelectGroup>
               </SelectContent>
             </Select>
             <input type="hidden" name="color" value={color} />
@@ -310,11 +317,13 @@ export function VehicleForm({ mode, vehicleId, initialData }: Props) {
                 <SelectValue>{transmission}</SelectValue>
               </SelectTrigger>
               <SelectContent>
+                <SelectGroup>
                 {VEHICLE_TRANSMISSIONS.map((value) => (
                   <SelectItem key={value} value={value}>
                     {value}
                   </SelectItem>
                 ))}
+                </SelectGroup>
               </SelectContent>
             </Select>
             <input type="hidden" name="transmission" value={transmission} />
@@ -338,11 +347,13 @@ export function VehicleForm({ mode, vehicleId, initialData }: Props) {
                 <SelectValue>{fuelType}</SelectValue>
               </SelectTrigger>
               <SelectContent>
+                <SelectGroup>
                 {VEHICLE_FUEL_TYPES.map((value) => (
                   <SelectItem key={value} value={value}>
                     {value}
                   </SelectItem>
                 ))}
+                </SelectGroup>
               </SelectContent>
             </Select>
             <input type="hidden" name="fuel_type" value={fuelType} />
@@ -366,11 +377,13 @@ export function VehicleForm({ mode, vehicleId, initialData }: Props) {
                 <SelectValue>{category}</SelectValue>
               </SelectTrigger>
               <SelectContent>
+                <SelectGroup>
                 {VEHICLE_CATEGORIES.map((value) => (
                   <SelectItem key={value} value={value}>
                     {value}
                   </SelectItem>
                 ))}
+                </SelectGroup>
               </SelectContent>
             </Select>
             <input type="hidden" name="category" value={category} />
@@ -417,11 +430,13 @@ export function VehicleForm({ mode, vehicleId, initialData }: Props) {
               <SelectValue>{STATUS_LABELS[status]}</SelectValue>
             </SelectTrigger>
             <SelectContent>
+              <SelectGroup>
               {VEHICLE_STATUSES.map((value) => (
                 <SelectItem key={value} value={value}>
                   {STATUS_LABELS[value]}
                 </SelectItem>
               ))}
+              </SelectGroup>
             </SelectContent>
           </Select>
           <input type="hidden" name="status" value={status} />

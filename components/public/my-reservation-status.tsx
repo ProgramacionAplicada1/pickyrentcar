@@ -6,14 +6,14 @@ import {
 
 const VARIANTS: Record<
   string,
-  "default" | "secondary" | "destructive" | "outline"
+  NonNullable<React.ComponentProps<typeof Badge>["variant"]>
 > = {
-  pendiente: "outline",
-  pendiente_pago: "secondary",
-  confirmada: "default",
-  activa: "default",
-  finalizada: "secondary",
-  cancelada: "destructive",
+  pendiente: "amber",
+  pendiente_pago: "orange",
+  confirmada: "teal",
+  activa: "emerald",
+  finalizada: "blue",
+  cancelada: "red",
 }
 
 /**
@@ -35,7 +35,14 @@ export function MyReservationStatus({
         : status
 
   return (
-    <Badge variant={VARIANTS[status] ?? "outline"} className="w-fit">
+    <Badge
+      variant={
+        status === "pendiente_pago" && paymentInReview
+          ? "violet"
+          : (VARIANTS[status] ?? "outline")
+      }
+      className="w-fit"
+    >
       {label}
     </Badge>
   )

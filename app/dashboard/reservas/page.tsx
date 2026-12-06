@@ -1,27 +1,44 @@
 import {
+  Calendar01Icon,
+  CheckmarkCircle02Icon,
+  Clock01Icon,
+  MoneyBag01Icon,
+} from "@hugeicons/core-free-icons"
+
+import { PageContainer, PageHeader } from "@/components/page-header"
+import { StatCard, StatGrid, type StatTone } from "@/components/stat-card"
+import {
   adaptReservation,
   adaptStats,
+  type ReservationPaymentInfo,
+  type StatKey,
 } from "@/app/dashboard/reservas/lib/adapter"
-import ReservationHeader from "@/app/dashboard/reservas/components/layout/ReservationHeader"
-import ReservationStats from "@/app/dashboard/reservas/components/layout/ReservationStats"
-import ReservationList from "@/app/dashboard/reservas/components/layout/ReservationList"
-import {
-  getReservationStats,
-  getReservationsWithPaymentStatus,
-  listReservations,
-} from "@/services/reservations"
+import { ReservationsTable } from "@/app/dashboard/reservas/components/reservations-table"
 import { listPagos } from "@/services/payments"
-import type { ReservationPaymentInfo } from "@/app/dashboard/reservas/lib/adapter"
+import { getReservationStats, listReservations } from "@/services/reservations"
 
 export const metadata = {
   title: "Reservas · PickyRentCar",
 }
 
+const STAT_TONES: Record<StatKey, StatTone> = {
+  total: "blue",
+  activas: "emerald",
+  hoy: "amber",
+  facturado: "cyan",
+}
+
+const STAT_ICONS: Record<StatKey, typeof Calendar01Icon> = {
+  total: Calendar01Icon,
+  activas: CheckmarkCircle02Icon,
+  hoy: Clock01Icon,
+  facturado: MoneyBag01Icon,
+}
+
 export default async function ReservationsPage() {
-  const [reservations, stats, paidReservationIds, pagos] = await Promise.all([
+  const [reservations, stats, pagos] = await Promise.all([
     listReservations(),
     getReservationStats(),
-    getReservationsWithPaymentStatus(),
     listPagos(),
   ])
 
@@ -36,16 +53,26 @@ export default async function ReservationsPage() {
   const adaptedReservations = reservations.map((row) =>
     adaptReservation(row, latestPaymentByReservation.get(row.id)),
   )
-  const adaptedStats = adaptStats(stats)
 
   return (
-    <div className="flex flex-1 flex-col gap-6 p-6">
-      <ReservationHeader />
-      <ReservationStats stats={adaptedStats} />
-      <ReservationList
-        reservations={adaptedReservations}
-        paidReservationIds={paidReservationIds}
+    <PageContainer>
+      <PageHeader
+        title="Reservas"
+        description="Acepta solicitudes, sigue los pagos y gestiona la entrega de tus vehículos."
       />
-    </div>
+      <StatGrid>
+        {adaptStats(stats).map((stat) => (
+          <StatCard
+            key={stat.key}
+            label={stat.label}
+            value={stat.value}
+            hint={stat.hint}
+            icon={STAT_ICONS[stat.key]}
+            tone={STAT_TONES[stat.key]}
+          />
+        ))}
+      </StatGrid>
+      <ReservationsTable reservations={adaptedReservations} />
+    </PageContainer>
   )
 }

@@ -30,14 +30,14 @@ const ICONS: Record<ReservationStatus, React.ComponentProps<typeof HugeiconsIcon
 
 const VARIANTS: Record<
   ReservationStatus,
-  "default" | "secondary" | "destructive" | "outline"
+  NonNullable<React.ComponentProps<typeof Badge>["variant"]>
 > = {
-  pendiente: "outline",
-  pendiente_pago: "secondary",
-  confirmada: "default",
-  activa: "default",
-  finalizada: "secondary",
-  cancelada: "destructive",
+  pendiente: "amber",
+  pendiente_pago: "orange",
+  confirmada: "teal",
+  activa: "emerald",
+  finalizada: "blue",
+  cancelada: "red",
 }
 
 export function ReservationStatusBadge({ status }: Props) {

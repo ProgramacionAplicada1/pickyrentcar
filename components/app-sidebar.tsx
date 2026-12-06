@@ -1,250 +1,282 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import Image from "next/image"
-import { usePathname } from "next/navigation"
+import Link from "next/link"
+import { usePathname, useRouter } from "next/navigation"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
-  ArrowRight01Icon,
   BarChartIcon,
   Calendar01Icon,
   Car01Icon,
   DashboardSquare01Icon,
+  Logout01Icon,
   MoneyBag01Icon,
+  MoreVerticalIcon,
   Settings01Icon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 
-import { cn } from "@/lib/utils"
-import { LogoutDialogButton } from "@/components/logout-dialog-button"
-import { useSidebarToggle } from "@/components/sidebar-toggle-context"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+  useSidebar,
+} from "@/components/ui/sidebar"
+import { Spinner } from "@/components/ui/spinner"
 import { createClient } from "@/lib/supabase/client"
 
 type NavItem = {
-  name: string
+  title: string
   href: string
   icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
-  matchPrefix?: boolean
+  exact?: boolean
 }
 
-const items: NavItem[] = [
-  { name: "Dashboard", href: "/dashboard", icon: DashboardSquare01Icon },
-  {
-    name: "Vehículos",
-    href: "/dashboard/vehicles",
-    icon: Car01Icon,
-    matchPrefix: true,
-  },
-  {
-    name: "Clientes",
-    href: "/dashboard/clientes",
-    icon: UserGroupIcon,
-    matchPrefix: true,
-  },
-  {
-    name: "Reservas",
-    href: "/dashboard/reservas",
-    icon: Calendar01Icon,
-    matchPrefix: true,
-  },
-  {
-    name: "Pagos",
-    href: "/dashboard/pagos",
-    icon: MoneyBag01Icon,
-    matchPrefix: true,
-  },
-  {
-    name: "Reportes",
-    href: "/dashboard/reportes",
-    icon: BarChartIcon,
-    matchPrefix: true,
-  },
-  {
-    name: "Configuración",
-    href: "/dashboard/configuracion",
-    icon: Settings01Icon,
-    matchPrefix: true,
-  },
+const NAV_ITEMS: NavItem[] = [
+  { title: "Dashboard", href: "/dashboard", icon: DashboardSquare01Icon, exact: true },
+  { title: "Vehículos", href: "/dashboard/vehicles", icon: Car01Icon },
+  { title: "Reservas", href: "/dashboard/reservas", icon: Calendar01Icon },
+  { title: "Pagos", href: "/dashboard/pagos", icon: MoneyBag01Icon },
+  { title: "Clientes", href: "/dashboard/clientes", icon: UserGroupIcon },
+  { title: "Reportes", href: "/dashboard/reportes", icon: BarChartIcon },
 ]
 
-type SidebarUser = {
+export type SidebarUser = {
   name: string
   email: string
+  avatarUrl: string | null
 }
 
-export function AppSidebar() {
-  const { isOpen, mobileOpen, closeMobile  } = useSidebarToggle()
+function initialsOf(name: string) {
+  return (
+    name
+      .split(" ")
+      .map((part) => part[0] ?? "")
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "AD"
+  )
+}
+
+export function AppSidebar({
+  user,
+  ...props
+}: React.ComponentProps<typeof Sidebar> & { user: SidebarUser }) {
   const pathname = usePathname()
-  const [user, setUser] = React.useState<SidebarUser | null>(null)
+  const { isMobile, setOpenMobile } = useSidebar()
 
-  React.useEffect(() => {
+  function isActive(item: NavItem) {
+    return item.exact
+      ? pathname === item.href
+      : pathname === item.href || pathname.startsWith(`${item.href}/`)
+  }
+
+  return (
+    <Sidebar collapsible="icon" {...props}>
+      <SidebarHeader>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              size="lg"
+              render={<Link href="/dashboard" />}
+              tooltip="PickyRentCar"
+            >
+              {/* Logo sin recuadro; se reduce al plegar el sidebar a íconos. */}
+              <Image
+                src="/peaky-app.svg"
+                alt=""
+                width={48}
+                height={48}
+                className="size-12 shrink-0 brightness-0 invert group-data-[collapsible=icon]:size-8"
+                priority
+              />
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate text-base font-semibold">PickyRentCar</span>
+                <span className="truncate text-xs text-sidebar-foreground/60">
+                  Panel administrativo
+                </span>
+              </div>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarHeader>
+
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel className="tracking-widest text-sidebar-foreground/50 uppercase">
+            Navegación
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {NAV_ITEMS.map((item) => (
+                <SidebarMenuItem key={item.href}>
+                  <SidebarMenuButton
+                    isActive={isActive(item)}
+                    tooltip={item.title}
+                    className="data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground data-active:shadow-md data-active:shadow-sidebar-primary/25"
+                    render={
+                      <Link
+                        href={item.href}
+                        onClick={() => {
+                          if (isMobile) setOpenMobile(false)
+                        }}
+                      />
+                    }
+                  >
+                    <HugeiconsIcon icon={item.icon} strokeWidth={2} />
+                    <span>{item.title}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+
+      <SidebarFooter>
+        <NavUser user={user} />
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  )
+}
+
+function NavUser({ user }: { user: SidebarUser }) {
+  const router = useRouter()
+  const { isMobile } = useSidebar()
+  const [logoutOpen, setLogoutOpen] = React.useState(false)
+  const [loggingOut, setLoggingOut] = React.useState(false)
+  const initials = initialsOf(user.name)
+
+  async function handleLogout() {
+    setLoggingOut(true)
     const supabase = createClient()
-    let active = true
-
-    
-    const fetchUser = async () => {
-      const { data } = await supabase.auth.getUser()
-      if (!active || !data.user) return
-
-      const meta = (data.user.user_metadata as Record<string, string | undefined>) ?? {}
-      
-      
-      const name =
-        meta.display_name ??
-        meta.full_name ??
-        meta.name ??
-        meta.nombre ??
-        data.user.email?.split("@")[0] ??
-        "Usuario"
-        
-      setUser({ name, email: data.user.email ?? "" })
-    }
-
-    
-    fetchUser()
-
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'USER_UPDATED') {
-        fetchUser()
-      }
-    })
-
-    return () => {
-      active = false
-      subscription.unsubscribe()
-    }
-  }, [])
-
-  const displayName = user?.name ?? "Cargando..."
-  const initials = user
-    ? displayName
-        .split(" ")
-        .map((p) => p[0] ?? "")
-        .join("")
-        .substring(0, 2)
-        .toUpperCase()
-    : "..."
+    await supabase.auth.signOut()
+    setLoggingOut(false)
+    setLogoutOpen(false)
+    router.replace("/")
+    router.refresh()
+  }
 
   return (
     <>
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden"
-          onClick={closeMobile}
-        />
-      )}
-
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-50 w-[18rem] shrink-0 overflow-hidden border-r border-slate-800 bg-gradient-to-b from-slate-900 via-slate-950 to-black text-white transition-transform duration-300 ease-in-out",
-          mobileOpen ? "translate-x-0" : "-translate-x-full",
-          "md:static md:translate-x-0 md:transition-[width] md:duration-200 md:ease-linear",
-          isOpen ? "md:w-[18rem]" : "md:w-0",
-        )}
-      >
-      <div className="flex h-screen w-[18rem] flex-col">
-        {/* Logo */}
-        <div className="border-b border-slate-800 px-8 py-7">
-          <Link href="/dashboard" className="flex items-center gap-3">
-            <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-slate-800/40 p-2 shadow-lg ring-1 ring-white/10">
-              <Image
-                src="/peaky-app.svg"
-                alt="PickyRentCar"
-                width={52}
-                height={52}
-                priority
-                className="size-13 brightness-0 invert"
-              />
-            </div>
-            <div className="flex flex-col">
-              <h1 className="text-2xl font-bold tracking-wide">PickyRentCar</h1>
-              <p className="text-xs text-slate-400">Sistema Administrativo</p>
-            </div>
-          </Link>
-        </div>
-
-        {/* Menu */}
-        <nav className="scrollbar-hide flex-1 space-y-2 overflow-y-auto px-4 py-6">
-          <p className="mb-3 px-4 text-xs tracking-widest text-slate-500 uppercase">
-            Navegación
-          </p>
-          {items.map((item) => {
-            const Icon = item.icon
-            const isActive = item.matchPrefix
-              ? pathname === item.href ||
-                pathname.startsWith(`${item.href}/`)
-              : pathname === item.href
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`group flex items-center justify-between rounded-xl px-4 py-3 transition-all duration-300 ${
-                  isActive
-                    ? "bg-sky-600 text-white shadow-lg shadow-sky-600/25"
-                    : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                }`}
-              >
-                <div className="flex items-center gap-4">
-                  <HugeiconsIcon
-                    icon={Icon}
-                    strokeWidth={1.75}
-                    className={`text-lg transition-colors ${
-                      isActive
-                        ? "text-white"
-                        : "text-slate-400 group-hover:text-sky-400"
-                    }`}
-                  />
-                  <span className="font-medium">{item.name}</span>
-                </div>
-                <HugeiconsIcon
-                  icon={ArrowRight01Icon}
-                  strokeWidth={2}
-                  className={cn(
-                    "text-xs transition-opacity",
-                    isActive
-                      ? "opacity-100"
-                      : "opacity-0 group-hover:opacity-100",
-                  )}
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <SidebarMenuButton
+                  size="lg"
+                  className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
                 />
-              </Link>
-            )
-          })}
-        </nav>
-
-        <div className="px-6 pb-5">
-          <hr className="border-slate-800" />
-        </div>
-
-        {/* Footer usuario */}
-        <div className="border-t border-slate-800 p-3">
-          <div className="flex items-center justify-between rounded-xl border border-transparent bg-slate-900/50 p-2 transition-all duration-300 hover:border-slate-700 hover:bg-slate-800">
-            <div className="flex min-w-0 items-center gap-3 overflow-hidden">
-              <div className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-sky-500 to-cyan-400 font-bold text-sm text-white shadow-md">
-                {initials}
-                {user && (
-                  <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-slate-900 bg-green-500" />
-                )}
+              }
+            >
+              <Avatar className="size-8 rounded-lg">
+                {user.avatarUrl ? (
+                  <AvatarImage src={user.avatarUrl} alt="" className="rounded-lg" />
+                ) : null}
+                <AvatarFallback className="rounded-lg bg-sidebar-primary font-semibold text-sidebar-primary-foreground">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-medium">{user.name}</span>
+                <span className="truncate text-xs text-sidebar-foreground/60">
+                  {user.email}
+                </span>
               </div>
-              <div className="min-w-0 flex-1 leading-tight">
-                <h3 className="truncate text-sm font-semibold text-white">
-                  {displayName}
-                </h3>
-                <p className="mt-0.5 truncate text-[11px] text-slate-400">
-                  {user?.email ?? ""}
-                </p>
-                <p className="mt-1 truncate text-[11px] font-bold tracking-wider text-sky-400 uppercase">
-                  Administrador
-                </p>
-              </div>
-            </div>
-            <LogoutDialogButton />
-          </div>
-        </div>
-      </div>
-    </aside>
+              <HugeiconsIcon icon={MoreVerticalIcon} strokeWidth={2} className="ml-auto" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              className="min-w-56"
+              side={isMobile ? "bottom" : "right"}
+              align="end"
+            >
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  <div className="grid text-left text-sm leading-tight">
+                    <span className="truncate font-medium text-foreground">
+                      {user.name}
+                    </span>
+                    <span className="truncate text-xs">Administrador</span>
+                  </div>
+                </DropdownMenuLabel>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem
+                  render={<Link href="/dashboard/configuracion" />}
+                >
+                  <HugeiconsIcon icon={Settings01Icon} strokeWidth={2} />
+                  Configuración
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => setLogoutOpen(true)}
+                >
+                  <HugeiconsIcon icon={Logout01Icon} strokeWidth={2} />
+                  Cerrar sesión
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </SidebarMenuItem>
+      </SidebarMenu>
+
+      <AlertDialog open={logoutOpen} onOpenChange={setLogoutOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cerrar sesión</AlertDialogTitle>
+            <AlertDialogDescription>
+              ¿Seguro que deseas cerrar tu sesión? Tendrás que volver a iniciar
+              sesión para acceder al panel.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={loggingOut}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={handleLogout}
+              disabled={loggingOut}
+            >
+              {loggingOut ? <Spinner data-icon="inline-start" /> : null}
+              Cerrar sesión
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

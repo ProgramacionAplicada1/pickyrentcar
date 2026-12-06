@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { PageContainer, PageHeader } from "@/components/page-header"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Add01Icon } from "@hugeicons/core-free-icons"
 
@@ -24,37 +25,28 @@ export default async function VehiclesPage({ searchParams }: Props) {
   const isEmpty = vehicles.length === 0
 
   return (
-    <div className="flex flex-1 flex-col gap-6 p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">
-          Administra tu flota de vehículos.
-          <span className="block text-xs text-muted-foreground/70">
-            {vehicles.length}{" "}
-            {vehicles.length === 1
-              ? "vehículo registrado"
-              : "vehículos registrados"}
-          </span>
-        </p>
-        <div className="flex items-center gap-2">
-          <ViewToggle current={currentView} />
-          <Button
-            variant="default"
-            size="default"
-            className="rounded-full"
-            nativeButton={false}
-            render={<Link href="/dashboard/vehicles/new" />}
-          >
-            <HugeiconsIcon icon={Add01Icon} strokeWidth={1.75} />
-            Crear vehículo
-          </Button>
-        </div>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="Vehículos"
+        description={`Administra tu flota · ${vehicles.length} ${
+          vehicles.length === 1 ? "vehículo registrado" : "vehículos registrados"
+        }`}
+        actions={
+          <>
+            <ViewToggle current={currentView} />
+            <Button nativeButton={false} render={<Link href="/dashboard/vehicles/new" />}>
+              <HugeiconsIcon icon={Add01Icon} strokeWidth={2} data-icon="inline-start" />
+              Crear vehículo
+            </Button>
+          </>
+        }
+      />
 
       {isEmpty ? (
         <EmptyVehicles />
       ) : (
         <VehiclesView view={currentView} vehicles={vehicles} />
       )}
-    </div>
+    </PageContainer>
   )
 }

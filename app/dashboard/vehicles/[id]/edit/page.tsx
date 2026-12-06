@@ -1,12 +1,7 @@
 import { notFound } from "next/navigation"
 
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { PageContainer, PageHeader } from "@/components/page-header"
+import { Card, CardContent } from "@/components/ui/card"
 import { BackButton } from "@/components/ui/back-button"
 import { VehicleForm } from "@/components/vehicles/vehicle-form"
 import type { VehicleFormData } from "@/app/dashboard/vehicles/validations"
@@ -43,26 +38,19 @@ export default async function EditVehiclePage({ params }: Props) {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-6 p-6">
+    <PageContainer>
       <BackButton
         fallbackHref={`/dashboard/vehicles/${vehicle.id}`}
         label="Volver"
-        className="w-fit rounded-full"
+        className="w-fit"
       />
-
-      <div className="mx-auto w-full max-w-2xl">
-        <Card className="gap-5 rounded-2xl p-5">
-          <CardHeader className="p-0">
-            <CardTitle className="text-xl">Editar vehículo</CardTitle>
-            <CardDescription>
-              Modifica los datos del vehículo{" "}
-              <span className="font-semibold tracking-wider text-foreground">
-                {vehicle.plate}
-              </span>
-              .
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="p-0">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+        <PageHeader
+          title="Editar vehículo"
+          description={`Modifica los datos del vehículo ${vehicle.plate}.`}
+        />
+        <Card>
+          <CardContent>
             <VehicleForm
               mode="edit"
               vehicleId={vehicle.id}
@@ -71,6 +59,6 @@ export default async function EditVehiclePage({ params }: Props) {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </PageContainer>
   )
 }
