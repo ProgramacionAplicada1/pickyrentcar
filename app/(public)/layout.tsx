@@ -29,9 +29,15 @@ export default async function PublicLayout({
             className="flex items-center gap-3"
             aria-label="PickyRentCar inicio"
           >
-            <span className="flex size-11 items-center justify-center rounded-2xl bg-primary shadow-sm">
-              <Image src="/PickyLogo.svg" alt="" width={34} height={34} className="brightness-0 invert" priority />
-            </span>
+            {/* Logo suelto y en negro sobre el encabezado claro. */}
+            <Image
+              src="/PickyLogo.svg"
+              alt=""
+              width={44}
+              height={44}
+              className="size-11 brightness-0"
+              priority
+            />
             <span className="hidden text-lg font-bold tracking-tight sm:inline">
               PickyRentCar
             </span>
@@ -79,6 +85,7 @@ export default async function PublicLayout({
                 <PublicUserMenu
                   displayName={user.displayName}
                   email={user.email}
+                  avatarUrl={user.avatarUrl}
                 />
               </>
             )}

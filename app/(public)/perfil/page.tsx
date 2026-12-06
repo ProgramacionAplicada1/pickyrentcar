@@ -5,14 +5,17 @@ import {
   FiCalendar,
   FiHeart,
   FiMail,
-  FiShield,
   FiUser,
 } from "react-icons/fi"
 
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { ClientProfileForm } from "@/components/client-profile-form"
 import { ChangePasswordForm } from "@/components/change-password-form"
 import { getCurrentUser } from "@/services/auth"
@@ -24,12 +27,6 @@ export const metadata: Metadata = {
   description: "Administra los datos de tu cuenta de PickyRentCar.",
 }
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return "U"
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-}
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("es-DO", {
@@ -74,66 +71,32 @@ export default async function ProfilePage() {
           </div>
         </div>
 
-        <Card className="mb-6 overflow-hidden">
-          <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center">
-            <Avatar className="size-16 sm:size-20">
-              <AvatarFallback className="bg-primary/10 text-xl font-bold text-primary sm:text-2xl">
-                {initials(profile.fullName || user.displayName)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-xl font-semibold">
-                  {profile.fullName || user.displayName}
-                </h2>
-                <Badge variant="secondary">Cliente</Badge>
-              </div>
-              <p className="mt-1 truncate text-sm text-muted-foreground">{user.email}</p>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Miembro desde {formatDate(profile.createdAt)}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
 
         <div className="grid gap-6 lg:grid-cols-[1.35fr_.65fr]">
           <div className="space-y-6">
             <Card>
               <CardHeader>
-                <div className="flex items-center gap-3">
-                  <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <FiUser className="size-5" />
-                  </div>
-                  <div>
-                    <CardTitle>Información personal</CardTitle>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Estos datos nos ayudan a identificar y contactar al titular de la reserva.
-                    </p>
-                  </div>
-                </div>
+                <CardTitle>Información personal</CardTitle>
+                <CardDescription>
+                  Tu foto, nombre y teléfono de contacto para tus reservas.
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 <ClientProfileForm
                   userId={user.id}
                   initialFullName={profile.fullName}
                   initialPhone={profile.phone}
+                  initialAvatarUrl={profile.avatarUrl}
                 />
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <div className="flex items-center gap-3">
-                  <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <FiShield className="size-5" />
-                  </div>
-                  <div>
-                    <CardTitle>Seguridad</CardTitle>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Cambia la contraseña que utilizas para iniciar sesión.
-                    </p>
-                  </div>
-                </div>
+                <CardTitle>Seguridad</CardTitle>
+                <CardDescription>
+                  Cambia la contraseña que utilizas para iniciar sesión.
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 <ChangePasswordForm />

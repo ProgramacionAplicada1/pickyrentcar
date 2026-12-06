@@ -9,6 +9,7 @@ export type AuthUser = {
   email: string
   role: AuthRole
   displayName: string
+  avatarUrl: string | null
 }
 
 export const getCurrentUser = cache(async function getCurrentUser(): Promise<AuthUser | null> {
@@ -20,7 +21,7 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Aut
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("full_name, role")
+    .select("full_name, role, avatar_url")
     .eq("id", user.id)
     .maybeSingle()
 
@@ -45,5 +46,6 @@ const role: AuthRole = profileRole;
     email: user.email ?? "",
     role,
     displayName,
+    avatarUrl: (profile as { avatar_url?: string | null } | null)?.avatar_url ?? null,
   }
 })
