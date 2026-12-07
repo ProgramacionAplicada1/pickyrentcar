@@ -23,6 +23,21 @@ export async function updateAccountAction(input: {
 }
 
 /** Datos bancarios del dueño de flota (los ven sus clientes al pagar). */
+/** El admin pone o quita el nombre de su empresa (vacío lo quita). */
+export async function saveCompanyNameAction(nombre: string): Promise<Result> {
+  const limpio = nombre.trim()
+  if (limpio && limpio.length < 2) {
+    return { ok: false, error: "El nombre debe tener al menos 2 caracteres." }
+  }
+  try {
+    await api("/cuenta/banco", { method: "PUT", body: { nombreEmpresa: limpio || null } })
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, "No pudimos guardar el nombre de la empresa.") }
+  }
+  revalidatePath("/catalogo", "layout")
+  return { ok: true }
+}
+
 export async function saveBankDetailsAction(input: {
   banco: string
   tipo_cuenta: string

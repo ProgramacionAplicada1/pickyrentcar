@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { FiArrowRight, FiDroplet, FiSettings, FiUsers } from "react-icons/fi"
+import { FiArrowRight, FiBriefcase, FiDroplet, FiSettings, FiUsers } from "react-icons/fi"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -30,6 +30,7 @@ type PublicVehicle = {
   category: string
   daily_price: number
   image_urls: string[]
+  empresa?: string | null
 }
 
 type Props = {
@@ -91,6 +92,12 @@ export function CatalogVehicleCard({
         {vehicle.nombre && (
           <p className="line-clamp-1 text-xs font-medium text-primary italic">
             &ldquo;{vehicle.nombre}&rdquo;
+          </p>
+        )}
+        {vehicle.empresa && (
+          <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <FiBriefcase className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{vehicle.empresa}</span>
           </p>
         )}
       </CardHeader>

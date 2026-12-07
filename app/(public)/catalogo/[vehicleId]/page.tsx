@@ -2,6 +2,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
+  Building03Icon,
   Calendar01Icon,
   Car01Icon,
   CheckmarkCircle02Icon,
@@ -125,6 +126,14 @@ export default async function CatalogoVehiclePage({
               <p className="font-mono text-base font-semibold tracking-wider text-muted-foreground">
                 {vehicle.plate}
               </p>
+              {vehicle.empresa && (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <HugeiconsIcon icon={Building03Icon} strokeWidth={2} className="size-4 shrink-0" />
+                  <span>
+                    Ofrecido por <span className="font-medium text-foreground">{vehicle.empresa}</span>
+                  </span>
+                </p>
+              )}
             </CardHeader>
 
             <CardContent className="grid gap-3 px-6 pb-6 sm:grid-cols-2">

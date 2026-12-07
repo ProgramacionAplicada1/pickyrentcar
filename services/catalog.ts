@@ -21,6 +21,8 @@ export type PublicVehicleListItem = {
   category: string;
   daily_price: number;
   image_urls: string[];
+  /** Empresa dueña del vehículo (null si el admin no la configuró). */
+  empresa: string | null;
 };
 
 export type PublicVehicleDetail = PublicVehicleListItem & {
@@ -70,6 +72,7 @@ function toPublicVehicle(v: ApiVehicle): PublicVehicleDetail {
     category: m.category,
     daily_price: m.daily_price,
     image_urls: m.image_urls,
+    empresa: m.empresa,
     color: m.color,
   };
 }
