@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { DateRangeFields } from "@/components/public/date-range-field"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   Calendar01Icon,
@@ -105,9 +106,10 @@ function formatDate(value: string) {
 function rentalDays(from: string, to: string) {
   const [fy, fm, fd] = from.split("-").map(Number)
   const [ty, tm, td] = to.split("-").map(Number)
+  // Noches entre recogida y devolución: mismo cálculo que la reserva.
   return Math.round(
     (Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000,
-  ) + 1
+  )
 }
 
 export default async function CatalogoPage({ searchParams }: Props) {
@@ -199,8 +201,8 @@ export default async function CatalogoPage({ searchParams }: Props) {
           {category && <input type="hidden" name="category" value={category} />}
           {sort !== "recommended" && <input type="hidden" name="sort" value={sort} />}
 
-          <FieldGroup className="gap-4 sm:flex-row sm:items-end">
-            <Field className="flex-1">
+          <FieldGroup className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_13rem_13rem_auto] lg:items-end">
+            <Field className="sm:col-span-2 lg:col-span-1">
               <FieldLabel htmlFor="q">Buscar</FieldLabel>
               <div className="relative">
                 <HugeiconsIcon
@@ -220,39 +222,21 @@ export default async function CatalogoPage({ searchParams }: Props) {
               </div>
             </Field>
 
-            <Field className="sm:w-44">
-              <FieldLabel htmlFor="from">Desde</FieldLabel>
-              <Input
-                key={`from-${from ?? ""}`}
-                id="from"
-                name="from"
-                type="date"
-                defaultValue={from ?? ""}
-              />
-            </Field>
+            {/* Filtro opcional: vacío = cualquier fecha. */}
+            <DateRangeFields
+              key={`dates-${from ?? ""}-${to ?? ""}`}
+              idPrefix="catalog"
+              defaultFrom={from}
+              defaultTo={to}
+              fromLabel="Desde"
+              toLabel="Hasta"
+              prefill={false}
+            />
 
-            <Field className="sm:w-44">
-              <FieldLabel htmlFor="to">Hasta</FieldLabel>
-              <Input
-                key={`to-${to ?? ""}`}
-                id="to"
-                name="to"
-                type="date"
-                defaultValue={to ?? ""}
-              />
-            </Field>
-
-            <div className="flex items-end">
-              <Button
-                type="submit"
-                variant="default"
-                size="lg"
-                className="w-full rounded-full sm:w-auto"
-              >
-                <HugeiconsIcon icon={Calendar01Icon} strokeWidth={1.75} />
-                Buscar vehículos
-              </Button>
-            </div>
+            <Button type="submit" className="sm:col-span-2 lg:col-span-1">
+              <HugeiconsIcon icon={Calendar01Icon} strokeWidth={2} data-icon="inline-start" />
+              Buscar vehículos
+            </Button>
           </FieldGroup>
 
           {hasValidRange && from && to && (
@@ -361,7 +345,7 @@ export default async function CatalogoPage({ searchParams }: Props) {
                 vehicle={vehicle}
                 userId={isClient ? currentUser?.id : null}
                 initialFavorite={favoriteSet.has(vehicle.id)}
-                showFavorite={currentUser?.role !== "admin"}
+                showFavorite={!currentUser || currentUser.role === "cliente"}
                 detailHref={`/catalogo/${vehicle.id}${datesQuery}`}
               />
             ))}

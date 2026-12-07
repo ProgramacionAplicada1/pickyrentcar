@@ -1,72 +1,35 @@
 import { NextResponse } from "next/server"
 
-import { createClient } from "@/lib/supabase/server"
+import { ApiError, api } from "@/lib/api/server"
 
-type CleanupPayload = {
-  paths?: unknown
-}
-
+/**
+ * Borra fotos de vehículos subidas y luego descartadas (al abandonar el
+ * formulario, vía navigator.sendBeacon). Recibe { paths } con las URLs
+ * públicas; el API solo borra las de la carpeta del propio admin.
+ */
 const MAX_PATHS_PER_REQUEST = 20
-const MAX_PATH_LENGTH = 256
-
-function sanitizePath(input: unknown): string | null {
-  if (typeof input !== "string") return null
-  const trimmed = input.trim()
-  if (trimmed.length === 0 || trimmed.length > MAX_PATH_LENGTH) return null
-  if (trimmed.includes("..") || trimmed.startsWith("/")) return null
-  if (!/^[a-zA-Z0-9._/-]+$/.test(trimmed)) return null
-  return trimmed
-}
 
 export async function POST(request: Request) {
-  let body: CleanupPayload
+  let body: { paths?: unknown }
   try {
-    body = (await request.json()) as CleanupPayload
+    body = await request.json()
   } catch {
     return NextResponse.json({ ok: false, error: "invalid_json" }, { status: 400 })
   }
 
-  const rawPaths = Array.isArray(body.paths) ? body.paths : []
-  if (rawPaths.length === 0) {
-    return NextResponse.json({ ok: true, removed: 0 })
-  }
-  if (rawPaths.length > MAX_PATHS_PER_REQUEST) {
-    return NextResponse.json(
-      { ok: false, error: "too_many_paths" },
-      { status: 400 },
-    )
-  }
+  const urls = (Array.isArray(body.paths) ? body.paths : [])
+    .filter((u): u is string => typeof u === "string" && /^https?:\/\//.test(u))
+    .slice(0, MAX_PATHS_PER_REQUEST)
+  if (urls.length === 0) return NextResponse.json({ ok: true, removed: 0 })
 
-  const paths = rawPaths
-    .map((p) => sanitizePath(p))
-    .filter((p): p is string => Boolean(p))
-  if (paths.length === 0) {
-    return NextResponse.json({ ok: true, removed: 0 })
+  try {
+    const data = await api<{ borradas: number }>("/archivos/vehiculos", {
+      method: "DELETE",
+      body: { urls },
+    })
+    return NextResponse.json({ ok: true, removed: data.borradas })
+  } catch (error) {
+    const status = error instanceof ApiError ? error.status : 500
+    return NextResponse.json({ ok: false }, { status })
   }
-
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) {
-    return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 })
-  }
-
-  const ownedPaths = paths.filter((p) => p.startsWith(`${user.id}/`))
-  if (ownedPaths.length === 0) {
-    return NextResponse.json({ ok: true, removed: 0 })
-  }
-
-  const { error } = await supabase.storage
-    .from("vehicles")
-    .remove(ownedPaths)
-
-  if (error) {
-    return NextResponse.json(
-      { ok: false, error: error.message },
-      { status: 500 },
-    )
-  }
-
-  return NextResponse.json({ ok: true, removed: ownedPaths.length })
 }

@@ -5,7 +5,6 @@ import {
   updateVehicle as updateVehicleService,
   deleteVehicle as deleteVehicleService,
   type VehicleActionResult,
-  type VehicleFieldErrors,
 } from "@/services/vehicles"
 
 export type { VehicleActionResult, VehicleFieldErrors } from "@/services/vehicles"
@@ -27,6 +26,6 @@ export async function updateVehicle(
 
 export async function deleteVehicle(
   id: string,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; message?: string }> {
   return deleteVehicleService(id)
 }

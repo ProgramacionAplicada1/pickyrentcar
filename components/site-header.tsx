@@ -1,57 +1,92 @@
 "use client"
 
+import * as React from "react"
+import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { SidebarLeftIcon } from "@hugeicons/core-free-icons"
 
-import { FaBars } from "react-icons/fa"
-
-import { Button } from "@/components/ui/button"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
-import { useSidebarToggle } from "@/components/sidebar-toggle-context"
+import { SidebarTrigger } from "@/components/ui/sidebar"
 
-const TITLES: Record<string, string> = {
-  "/dashboard": "Dashboard",
-  "/dashboard/vehicles": "Vehículos",
-  "/dashboard/vehicles/new": "Crear vehículo",
-  "/dashboard/clientes": "Clientes",
-  "/dashboard/reservas": "Reservas",
-  "/dashboard/pagos": "Pagos",
-  "/dashboard/reportes": "Reportes",
-  "/dashboard/configuracion": "Configuración",
+const SECTION_TITLES: Record<string, string> = {
+  vehicles: "Vehículos",
+  reservas: "Reservas",
+  pagos: "Pagos",
+  clientes: "Clientes",
+  reportes: "Reportes",
+  configuracion: "Configuración",
+}
+
+const SUBPAGE_TITLES: Record<string, string> = {
+  new: "Crear",
+  edit: "Editar",
+}
+
+/** Migas: Dashboard › Sección › (Detalle | Crear | Editar). */
+function useBreadcrumbs(pathname: string) {
+  const parts = pathname.split("/").filter(Boolean).slice(1) // sin "dashboard"
+  const crumbs: { label: string; href: string }[] = [
+    { label: "Dashboard", href: "/dashboard" },
+  ]
+
+  const [section, sub, extra] = parts
+  if (section) {
+    crumbs.push({
+      label: SECTION_TITLES[section] ?? section,
+      href: `/dashboard/${section}`,
+    })
+  }
+  if (sub) {
+    crumbs.push({
+      label: SUBPAGE_TITLES[sub] ?? "Detalle",
+      href: `/dashboard/${section}/${sub}`,
+    })
+  }
+  if (extra) {
+    crumbs.push({
+      label: SUBPAGE_TITLES[extra] ?? extra,
+      href: pathname,
+    })
+  }
+  return crumbs
 }
 
 export function SiteHeader() {
-  const { toggle, toggleMobile } = useSidebarToggle()
   const pathname = usePathname()
-  const title = TITLES[pathname] ?? "Dashboard"
+  const crumbs = useBreadcrumbs(pathname)
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b bg-background px-4">
-      <div className="flex items-center gap-2">
-                <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Abrir menú"
-          onClick={toggleMobile}
-          className="md:hidden"
-        >
-          <FaBars />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Alternar sidebar"
-          onClick={toggle}
-          className="hidden md:inline-flex"
-        >
-          <HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={2} />
-        </Button>
-        <Separator orientation="vertical" className="h-4 hidden md:block" />
-        <h1 className="text-base font-semibold tracking-tight">{title}</h1>
-      </div>
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
+      <SidebarTrigger className="-ml-1" />
+      <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+      <Breadcrumb>
+        <BreadcrumbList>
+          {crumbs.map((crumb, index) => {
+            const isLast = index === crumbs.length - 1
+            return (
+              <React.Fragment key={crumb.href}>
+                <BreadcrumbItem className={isLast ? undefined : "hidden md:inline-flex"}>
+                  {isLast ? (
+                    <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+                  ) : (
+                    <BreadcrumbLink render={<Link href={crumb.href} />}>
+                      {crumb.label}
+                    </BreadcrumbLink>
+                  )}
+                </BreadcrumbItem>
+                {isLast ? null : <BreadcrumbSeparator className="hidden md:block" />}
+              </React.Fragment>
+            )
+          })}
+        </BreadcrumbList>
+      </Breadcrumb>
     </header>
   )
 }

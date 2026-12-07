@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { MyReservationStatus } from "@/components/public/my-reservation-status"
 import { formatCurrency } from "@/lib/utils/formatCurrency"
-import { getCurrentUser } from "@/services/auth"
+import { getCurrentUser, homeForRole } from "@/services/auth"
 import { listMyReservations } from "@/services/my-reservations"
 
 export const metadata: Metadata = {
@@ -39,7 +39,7 @@ export default async function MyReservationsPage() {
   const user = await getCurrentUser()
 
   if (!user) redirect("/login?next=/mis-reservas")
-  if (user.role === "admin") redirect("/dashboard")
+  if (user.role !== "cliente") redirect(homeForRole(user.role))
 
   const reservations = await listMyReservations()
   const today = new Date()
@@ -52,7 +52,8 @@ export default async function MyReservationsPage() {
   ).length
 
   const active = reservations.filter(
-    (reservation) => reservation.status === "activa",
+    (reservation) =>
+      reservation.status === "confirmada" || reservation.status === "activa",
   ).length
 
   return (
@@ -145,7 +146,13 @@ export default async function MyReservationsPage() {
                           </p>
                         )}
                       </div>
-                      <MyReservationStatus status={reservation.status} />
+                      <MyReservationStatus
+                        status={reservation.status}
+                        paymentInReview={
+                          reservation.status === "pendiente_pago" &&
+                          reservation.latest_payment?.estado === "pendiente"
+                        }
+                      />
                     </div>
 
                     <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">

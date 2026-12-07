@@ -11,7 +11,7 @@ import {
   FiUser,
 } from "react-icons/fi"
 
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,7 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { createClient } from "@/lib/supabase/client"
+import { logoutAction } from "@/app/actions/auth"
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -33,17 +33,17 @@ function initials(name: string) {
 type Props = {
   displayName: string
   email: string
+  avatarUrl?: string | null
 }
 
-export function PublicUserMenu({ displayName, email }: Props) {
+export function PublicUserMenu({ displayName, email, avatarUrl = null }: Props) {
   const router = useRouter()
   const [isPending, setIsPending] = React.useState(false)
 
   async function handleLogout() {
     if (isPending) return
     setIsPending(true)
-    const supabase = createClient()
-    await supabase.auth.signOut()
+    await logoutAction()
     router.replace("/")
     router.refresh()
   }
@@ -60,6 +60,7 @@ export function PublicUserMenu({ displayName, email }: Props) {
         }
       >
         <Avatar className="size-7">
+          {avatarUrl ? <AvatarImage src={avatarUrl} alt="" /> : null}
           <AvatarFallback className="bg-primary/10 text-[11px] font-semibold text-primary">
             {initials(displayName)}
           </AvatarFallback>

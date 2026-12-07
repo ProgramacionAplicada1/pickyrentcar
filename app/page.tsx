@@ -1,10 +1,14 @@
 import Image from "next/image"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons"
+import { DateRangeFields } from "@/components/public/date-range-field"
+import { Card, CardContent } from "@/components/ui/card"
+import { FieldGroup } from "@/components/ui/field"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { ScrollToSection } from "@/components/ui/scroll-to-section"
 import {
   FiArrowRight,
-  FiCalendar,
   FiCheck,
   FiChevronRight,
   FiClock,
@@ -20,7 +24,7 @@ import { FaWhatsapp } from "react-icons/fa"
 import { Button } from "@/components/ui/button"
 import { PublicUserMenu } from "@/components/public-user-menu"
 import { formatCurrency } from "@/lib/utils/formatCurrency"
-import { getCurrentUser } from "@/services/auth"
+import { getCurrentUser, homeForRole } from "@/services/auth"
 import { listPublicVehicles } from "@/services/catalog"
 
 export default async function LandingPage({
@@ -65,12 +69,16 @@ export default async function LandingPage({
                   Crear cuenta
                 </Button>
               </>
-            ) : user.role === "admin" ? (
-              <Button className="rounded-full bg-white text-slate-950 hover:bg-white/90" nativeButton={false} render={<Link href="/dashboard" />}>
+            ) : user.role !== "cliente" ? (
+              <Button className="rounded-full bg-white text-slate-950 hover:bg-white/90" nativeButton={false} render={<Link href={homeForRole(user.role)} />}>
                 Ir al panel
               </Button>
             ) : (
-              <PublicUserMenu displayName={user.displayName} email={user.email} />
+              <PublicUserMenu
+                displayName={user.displayName}
+                email={user.email}
+                avatarUrl={user.avatarUrl}
+              />
             )}
           </div>
         </div>
@@ -96,18 +104,23 @@ export default async function LandingPage({
                 Reserva de forma rápida, segura y sin complicaciones. Una flota cuidada y lista para llevarte más lejos.
               </p>
 
-              <form action="/catalogo" className="mt-10 grid max-w-3xl gap-3 rounded-3xl border border-white/15 bg-white p-3 text-slate-950 shadow-2xl shadow-black/30 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                <label className="flex flex-col gap-1.5 rounded-2xl px-3 py-2">
-                  <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500"><FiCalendar /> Recogida</span>
-                  <input name="from" type="date" required className="h-8 bg-transparent text-sm font-semibold outline-none" />
-                </label>
-                <label className="flex flex-col gap-1.5 rounded-2xl border-t px-3 py-2 sm:border-l sm:border-t-0">
-                  <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500"><FiCalendar /> Devolución</span>
-                  <input name="to" type="date" required className="h-8 bg-transparent text-sm font-semibold outline-none" />
-                </label>
-                <Button type="submit" size="lg" className="h-14 rounded-2xl bg-slate-950 px-7 text-white hover:bg-slate-800">
-                  Ver disponibilidad <FiArrowRight />
-                </Button>
+              <form action="/catalogo" className="mt-10 max-w-3xl">
+                <Card className="p-3 shadow-2xl shadow-black/30">
+                  <CardContent className="p-0">
+                    <FieldGroup className="gap-3 sm:flex-row sm:items-end">
+                      {/* Se rellenan solas: recogida mañana, devolución 3 días después. */}
+                      <DateRangeFields
+                        idPrefix="hero"
+                        fieldClassName="flex-1"
+                        triggerClassName="h-12"
+                      />
+                      <Button type="submit" size="lg" className="h-12">
+                        Ver disponibilidad
+                        <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} data-icon="inline-end" />
+                      </Button>
+                    </FieldGroup>
+                  </CardContent>
+                </Card>
               </form>
 
               <div className="mt-6 flex flex-wrap gap-x-6 gap-y-3 text-sm text-white/70">

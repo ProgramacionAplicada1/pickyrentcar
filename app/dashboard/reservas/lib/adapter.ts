@@ -11,24 +11,30 @@ import type { ReservationRow, ReservationStats } from "@/services/reservations"
 // Status mapping (DB lowercase → mock Spanish capitalized)
 // ============================================================================
 
-type AdaptedStatus = Extract<
-  AdaptedReservationStatus,
-  "Pendiente" | "Pendiente de pago" | "Activa" | "Finalizada" | "Cancelada"
->
+export type ReservationPaymentInfo = {
+  estado: "pendiente" | "completado" | "fallido" | "reembolsado"
+  metodo_pago: string
+}
 
-function adaptStatus(dbStatus: string): AdaptedStatus {
+function adaptStatus(
+  dbStatus: string,
+  latestPayment: ReservationPaymentInfo | undefined,
+): AdaptedReservationStatus {
   switch (dbStatus) {
     case "pendiente":
       return "Pendiente";
     case "pendiente_pago":
-      return "Pendiente de pago";
+      return latestPayment?.estado === "pendiente"
+        ? "Pago en revisión"
+        : "Por pagar";
     case "confirmada":
+      return "Confirmada";
     case "activa":
-      return "Activa";
+      return "En curso";
     case "finalizada":
       return "Finalizada";
     case "cancelada":
-      return "Cancelada"; 
+      return "Cancelada";
     default:
       return "Pendiente";
   }
@@ -38,16 +44,34 @@ function adaptStatus(dbStatus: string): AdaptedStatus {
 // Reservation adapter
 // ============================================================================
 
-function adaptPaymentStatus(dbStatus: string): PaymentStatus {
-  if (dbStatus === "pendiente") return "Pendiente";
-  if (dbStatus === "pendiente_pago") return "Pendiente";
-  if (dbStatus === "cancelada") return "Pendiente";
-  return "Pagado";
+function adaptPaymentStatus(
+  latestPayment: ReservationPaymentInfo | undefined,
+): PaymentStatus {
+  switch (latestPayment?.estado) {
+    case "completado":
+      return "Pagado";
+    case "pendiente":
+      return "En revisión";
+    case "fallido":
+      return "Rechazado";
+    default:
+      return "Pendiente";
+  }
 }
 
-const DEFAULT_PAYMENT_METHOD: PaymentMethod = "Efectivo"
+function adaptPaymentMethod(
+  latestPayment: ReservationPaymentInfo | undefined,
+): PaymentMethod | "—" {
+  const method = latestPayment?.metodo_pago;
+  return method === "Efectivo" || method === "Transferencia" || method === "Tarjeta"
+    ? method
+    : "—";
+}
 
-export function adaptReservation(row: ReservationRow): Reservation {
+export function adaptReservation(
+  row: ReservationRow,
+  latestPayment?: ReservationPaymentInfo,
+): Reservation {
   return {
     id: row.id,
     numeroReserva: row.numero,
@@ -77,9 +101,9 @@ export function adaptReservation(row: ReservationRow): Reservation {
     fechaFin: row.end_date,
     dias: row.days,
     precio: Number(row.total_price),
-    estado: adaptStatus(row.status),
-    metodoPago: DEFAULT_PAYMENT_METHOD,
-    estadoPago: adaptPaymentStatus(row.status),
+    estado: adaptStatus(row.status, latestPayment),
+    metodoPago: adaptPaymentMethod(latestPayment),
+    estadoPago: adaptPaymentStatus(latestPayment),
     ubicacion: row.location ?? "—",
   }
 }
@@ -94,51 +118,14 @@ export type AdaptedReservationStat = {
   key: StatKey
   label: string
   value: string
-  accent: string
-  bg: string
-  text: string
-}
-
-const STAT_META: Record<StatKey, Omit<AdaptedReservationStat, "value">> = {
-  total: {
-    key: "total",
-    label: "Reservas totales",
-    accent: "border-blue-500/30",
-    bg: "bg-blue-500/10",
-    text: "text-blue-500",
-  },
-  activas: {
-    key: "activas",
-    label: "Activas",
-    accent: "border-emerald-500/30",
-    bg: "bg-emerald-500/10",
-    text: "text-emerald-500",
-  },
-  hoy: {
-    key: "hoy",
-    label: "Hoy",
-    accent: "border-amber-500/30",
-    bg: "bg-amber-500/10",
-    text: "text-amber-500",
-  },
-  facturado: {
-    key: "facturado",
-    label: "Facturado",
-    accent: "border-cyan-500/30",
-    bg: "bg-cyan-500/10",
-    text: "text-cyan-500",
-  },
+  hint: string
 }
 
 export function adaptStats(stats: ReservationStats): AdaptedReservationStat[] {
-  const values: string[] = [
-    String(stats.total),
-    String(stats.activas),
-    String(stats.hoy),
-    formatCurrency(stats.facturado),
+  return [
+    { key: "total", label: "Reservas totales", value: String(stats.total), hint: "Todas las reservas de tu flota" },
+    { key: "activas", label: "Pagadas vigentes", value: String(stats.activas), hint: "Confirmadas y en curso" },
+    { key: "hoy", label: "En curso hoy", value: String(stats.hoy), hint: "Rentas que incluyen la fecha de hoy" },
+    { key: "facturado", label: "Facturado", value: formatCurrency(stats.facturado), hint: "Pagos completados" },
   ]
-  return (Object.keys(STAT_META) as StatKey[]).map((key, i) => ({
-    ...STAT_META[key],
-    value: values[i] ?? "0",
-  }))
 }

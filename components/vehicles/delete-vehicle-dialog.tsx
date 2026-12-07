@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -40,6 +41,7 @@ export function DeleteVehicleDialog({
     setIsPending(false)
     if (result.ok) {
       onOpenChange(false)
+      if (result.message) toast.info(result.message)
       router.refresh()
     } else {
       setError(result.error ?? "No se pudo eliminar el vehículo.")

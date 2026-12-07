@@ -3,25 +3,20 @@ import Image from "next/image"
 import { redirect } from "next/navigation"
 
 import { Card, CardContent } from "@/components/ui/card"
-import { RegisterForm } from "@/components/register-form"
+import { ClientRegisterForm } from "@/components/client-register-form"
 import { BackButton } from "@/components/ui/back-button"
-import { createClient } from "@/lib/supabase/server"
+import { getCurrentUser } from "@/services/auth"
 
 export const metadata: Metadata = {
   title: "Crear cuenta · PickyRentCar",
   description:
-    "Únete como administrador y gestiona tu flota de vehículos de manera eficiente.",
+    "Crea tu cuenta y solicita publicar tu flota de vehículos en PickyRentCar.",
 }
 
 export default async function RegisterPage() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (user) {
-    redirect("/dashboard")
-  }
+  // Con sesión, la solicitud se envía directamente (o el admin va a su panel).
+  const user = await getCurrentUser()
+  if (user) redirect(user.role === "cliente" ? "/solicitar-admin" : "/dashboard")
 
   return (
     <div className="flex min-h-full flex-1 flex-col items-center justify-center bg-zinc-50 px-4 py-4 sm:py-6">
@@ -46,23 +41,24 @@ export default async function RegisterPage() {
             <h1 className="text-3xl font-bold tracking-tight">PickyRentCar</h1>
           </div>
           <p className="max-w-sm text-[13px] leading-snug text-muted-foreground">
-            Únete como administrador y gestiona tu flota de vehículos de manera
-            eficiente.
+            Publica tu flota de vehículos y gestiona tus reservas desde un
+            solo lugar.
           </p>
         </header>
 
         <Card className="gap-3 rounded-2xl p-4 shadow-sm">
           <CardContent className="flex flex-col gap-1 p-0">
             <h2 className="text-base font-semibold text-foreground">
-              Registro de Administrador
+              Publica tu flota
             </h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Introduce tus credenciales corporativas para acceder al panel de
-              gestión.
+              Primero crea tu cuenta. Después envías una solicitud con los
+              datos de tu negocio y, cuando se apruebe, tendrás el panel de
+              administración.
             </p>
           </CardContent>
           <CardContent className="p-0">
-            <RegisterForm />
+            <ClientRegisterForm next="/solicitar-admin" />
           </CardContent>
         </Card>
       </div>

@@ -1,29 +1,18 @@
 "use server"
 
 import {
-  createPago as createPagoService,
-  updatePagoEstado as updatePagoEstadoService,
-  deletePago as deletePagoService,
-  type CreatePagoInput,
+  confirmPago as confirmPagoService,
+  rejectPago as rejectPagoService,
   type PagoMutationResult,
-  type PagoEstado,
 } from "@/services/payments"
 
-export async function createPago(
-  input: CreatePagoInput,
-): Promise<PagoMutationResult> {
-  return createPagoService(input)
+export async function confirmPago(pagoId: string): Promise<PagoMutationResult> {
+  return confirmPagoService(pagoId)
 }
 
-export async function updatePagoEstado(
+export async function rejectPago(
   pagoId: string,
-  estado: PagoEstado,
+  motivo: string,
 ): Promise<PagoMutationResult> {
-  return updatePagoEstadoService(pagoId, estado)
-}
-
-export async function deletePago(
-  pagoId: string,
-): Promise<PagoMutationResult> {
-  return deletePagoService(pagoId)
+  return rejectPagoService(pagoId, motivo)
 }

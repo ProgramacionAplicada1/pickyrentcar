@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
-import { createClient } from "@/lib/supabase/client"
+import { registerAction } from "@/app/actions/auth"
 import { GoogleSignInButton } from "@/components/google-signin-button"
 
 type FieldErrors = {
@@ -30,29 +30,10 @@ type FieldErrors = {
   form?: string
 }
 
-function translateAuthError(message: string): string {
-  const lower = message.toLowerCase()
-  if (lower.includes("user already registered")) {
-    return "Este correo electrónico ya está registrado."
-  }
-  if (lower.includes("password should be at least")) {
-    return "La contraseña debe tener al menos 6 caracteres."
-  }
-  if (lower.includes("invalid email")) {
-    return "El correo electrónico no es válido."
-  }
-  if (lower.includes("signup is currently disabled")) {
-    return "El registro está deshabilitado temporalmente."
-  }
-  if (lower.includes("rate limit")) {
-    return "Demasiados intentos. Espera un momento e inténtalo de nuevo."
-  }
-  return "No se pudo crear la cuenta. Inténtalo de nuevo."
-}
-
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/
 
-export function ClientRegisterForm() {
+/** next: a dónde ir tras crear la cuenta (p. ej. /solicitar-admin para dueños de flota). */
+export function ClientRegisterForm({ next }: { next?: string }) {
   const router = useRouter()
 
   const [fullName, setFullName] = React.useState("")
@@ -108,28 +89,13 @@ export function ClientRegisterForm() {
     if (Object.keys(validation).length > 0) return
 
     setIsPending(true)
-    const supabase = createClient()
-
-    const { error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: {
-          full_name: fullName.trim(),
-          
-          role: "cliente",
-        },
-      },
-    })
-
-    if (error) {
-      setErrors({ form: translateAuthError(error.message) })
+    const result = await registerAction({ nombre: fullName, email, password, next })
+    if (!result.ok) {
+      setErrors({ form: result.error })
       setIsPending(false)
       return
     }
-
-   
-    router.push("/catalogo")
+    router.replace(result.redirectTo)
     router.refresh()
   }
 
@@ -293,7 +259,7 @@ export function ClientRegisterForm() {
 
       <Divider>O</Divider>
 
-      <GoogleSignInButton />
+      <GoogleSignInButton next={next} />
 
       <p className="text-center text-sm text-muted-foreground">
         ¿Ya tienes una cuenta?{" "}
@@ -305,16 +271,17 @@ export function ClientRegisterForm() {
         </Link>
       </p>
 
+      {!next && (
         <p className="text-center text-sm text-muted-foreground">
-        ¿Tienes vehículos para rentar?{" "}
-        <Link
-          href="/register"
-          className="font-semibold text-foreground underline-offset-4 hover:underline"
-        >
-          Regístrate como administrador
-        </Link>
-      </p>
-      
+          ¿Tienes vehículos para rentar?{" "}
+          <Link
+            href="/register"
+            className="font-semibold text-foreground underline-offset-4 hover:underline"
+          >
+            Publica tu flota
+          </Link>
+        </p>
+      )}
     </form>
   )
 }

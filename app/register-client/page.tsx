@@ -5,7 +5,7 @@ import { redirect } from "next/navigation"
 import { Card, CardContent } from "@/components/ui/card"
 import { ClientRegisterForm } from "@/components/client-register-form"
 import { BackButton } from "@/components/ui/back-button"
-import { createClient } from "@/lib/supabase/server"
+import { getCurrentUser, homeForRole } from "@/services/auth"
 
 export const metadata: Metadata = {
   title: "Crear cuenta · PickyRentCar",
@@ -13,15 +13,16 @@ export const metadata: Metadata = {
     "Regístrate como cliente y reserva el vehículo que necesites de forma rápida y segura.",
 }
 
-export default async function ClientRegisterPage() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+type Props = {
+  searchParams: Promise<{ next?: string }>
+}
 
-  if (user) {
-    redirect("/")
-  }
+export default async function ClientRegisterPage({ searchParams }: Props) {
+  const { next } = await searchParams
+  // Solo rutas internas (p. ej. volver a la ficha del vehículo para reservar).
+  const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : undefined
+  const user = await getCurrentUser()
+  if (user) redirect(homeForRole(user.role))
 
   return (
     <div className="flex min-h-full flex-1 flex-col items-center justify-center bg-zinc-50 px-4 py-4 sm:py-6">
@@ -61,7 +62,7 @@ export default async function ClientRegisterPage() {
             </p>
           </CardContent>
           <CardContent className="p-0">
-            <ClientRegisterForm />
+            <ClientRegisterForm next={safeNext} />
           </CardContent>
         </Card>
       </div>

@@ -1,4 +1,9 @@
-import { createClient } from "@/lib/supabase/server"
+import { apiOrNull } from "@/lib/api/server"
+import {
+  mapReservationBase,
+  mapVehicle,
+  type ApiReservation,
+} from "@/lib/api/types"
 
 export type MyReservationVehicle = {
   id: string
@@ -26,132 +31,68 @@ export type MyReservation = {
   daily_price: number
   total_price: number
   status: string
+  payment_due_at: string | null
   notes: string | null
   location: string | null
   created_at: string
   updated_at: string
   vehicle: MyReservationVehicle | null
+  /** Último pago reportado (pendiente, completado o rechazado). */
+  latest_payment: MyReservationPayment | null
 }
 
-type ReservationDbRow = Omit<MyReservation, "vehicle"> & {
-  vehicle_id: string
-}
-
-type PublicVehicleRow = {
+export type MyReservationPayment = {
   id: string
-  nombre: string | null
-  brand: string
-  model: string
-  year: number
-  plate: string
-  category: string
-  transmission: string
-  fuel_type: string
-  image_urls: unknown
+  estado: "pendiente" | "completado" | "fallido" | "reembolsado"
+  metodo_pago: string
+  referencia: string | null
+  motivo_rechazo: string | null
+  created_at: string
 }
 
-function normalizeImageUrls(value: unknown): string[] {
-  return Array.isArray(value) ? value.map(String) : []
-}
-
-function normalizeVehicle(row: PublicVehicleRow): MyReservationVehicle {
+function toMyReservation(r: ApiReservation): MyReservation {
+  const base = mapReservationBase(r)
+  const v = r.vehiculo ? mapVehicle(r.vehiculo) : null
+  const latest = r.pagos?.[0]
   return {
-    id: String(row.id),
-    nombre: row.nombre ?? null,
-    brand: String(row.brand ?? ""),
-    model: String(row.model ?? ""),
-    year: Number(row.year ?? 0),
-    plate: String(row.plate ?? ""),
-    category: String(row.category ?? ""),
-    transmission: String(row.transmission ?? ""),
-    fuel_type: String(row.fuel_type ?? ""),
-    image_urls: normalizeImageUrls(row.image_urls),
+    ...base,
+    client_phone: base.client_phone || null,
+    vehicle: v && {
+      id: v.id,
+      nombre: v.nombre,
+      brand: v.brand,
+      model: v.model,
+      year: v.year,
+      plate: v.plate,
+      category: v.category,
+      transmission: v.transmission,
+      fuel_type: v.fuel_type,
+      image_urls: v.image_urls,
+    },
+    latest_payment: latest
+      ? {
+          id: latest.id,
+          estado: latest.estado,
+          metodo_pago: latest.metodoPago,
+          referencia: latest.referencia ?? null,
+          motivo_rechazo: latest.motivoRechazo ?? null,
+          created_at: latest.createdAt,
+        }
+      : null,
   }
 }
 
-async function getVehicleMap(vehicleIds: string[]) {
-  const supabase = await createClient()
-  const uniqueIds = [...new Set(vehicleIds.filter(Boolean))]
-
-  const entries = await Promise.all(
-    uniqueIds.map(async (vehicleId) => {
-      const { data, error } = await supabase.rpc("get_public_vehicle_by_id", {
-        p_id: vehicleId,
-      })
-
-      if (error || !Array.isArray(data) || data.length === 0) {
-        return [vehicleId, null] as const
-      }
-
-      return [
-        vehicleId,
-        normalizeVehicle(data[0] as PublicVehicleRow),
-      ] as const
-    }),
-  )
-
-  return new Map<string, MyReservationVehicle | null>(entries)
-}
-
+/** Reservas del cliente con sesión (el API vence antes las por pagar caducadas). */
 export async function listMyReservations(): Promise<MyReservation[]> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) return []
-
-  const { data, error } = await supabase
-    .from("reservations")
-    .select(
-      "id, numero, vehicle_id, client_name, client_email, client_phone, start_date, end_date, days, daily_price, total_price, status, notes, location, created_at, updated_at",
-    )
-    .eq("client_id", user.id)
-    .order("created_at", { ascending: false })
-
-  if (error || !data) return []
-
-  const rows = data as ReservationDbRow[]
-  const vehicleMap = await getVehicleMap(rows.map((row) => row.vehicle_id))
-
-  return rows.map((row) => ({
-    ...row,
-    days: Number(row.days),
-    daily_price: Number(row.daily_price),
-    total_price: Number(row.total_price),
-    vehicle: vehicleMap.get(row.vehicle_id) ?? null,
-  }))
+  const data = await apiOrNull<ApiReservation[]>("/reservas/mis-reservas")
+  return (data ?? []).map(toMyReservation)
 }
 
 export async function getMyReservationById(
   reservationId: string,
 ): Promise<MyReservation | null> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) return null
-
-  const { data, error } = await supabase
-    .from("reservations")
-    .select(
-      "id, numero, vehicle_id, client_name, client_email, client_phone, start_date, end_date, days, daily_price, total_price, status, notes, location, created_at, updated_at",
-    )
-    .eq("id", reservationId)
-    .eq("client_id", user.id)
-    .maybeSingle()
-
-  if (error || !data) return null
-
-  const row = data as ReservationDbRow
-  const vehicleMap = await getVehicleMap([row.vehicle_id])
-
-  return {
-    ...row,
-    days: Number(row.days),
-    daily_price: Number(row.daily_price),
-    total_price: Number(row.total_price),
-    vehicle: vehicleMap.get(row.vehicle_id) ?? null,
-  }
+  const data = await apiOrNull<ApiReservation>(
+    `/reservas/mis-reservas/${encodeURIComponent(reservationId)}`,
+  )
+  return data ? toMyReservation(data) : null
 }

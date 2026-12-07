@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { notFound } from "next/navigation"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -11,6 +12,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -63,6 +65,9 @@ export default async function CatalogoVehiclePage({
   if (to) backParams.set("to", to)
   const backHref =
     "/catalogo" + (backParams.size ? "?" + backParams.toString() : "")
+  // Para volver aquí (con las fechas) después de iniciar sesión.
+  const selfHref =
+    `/catalogo/${vehicle.id}` + (backParams.size ? "?" + backParams.toString() : "")
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
@@ -76,7 +81,7 @@ export default async function CatalogoVehiclePage({
         <div className="flex flex-col gap-6">
           <Card className="gap-0 overflow-hidden rounded-2xl p-0">
             <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
-              {currentUser?.role !== "admin" && (
+              {(!currentUser || currentUser.role === "cliente") && (
                 <div className="absolute top-4 right-4 z-10">
                   <FavoriteButton
                     vehicleId={vehicle.id}
@@ -229,22 +234,53 @@ export default async function CatalogoVehiclePage({
               </div>
             )}
 
-            {!isUnavailable && from && to && (
+            {!isUnavailable && from && to && currentUser?.role === "cliente" && (
               <ReservationForm
                 vehicleId={vehicle.id}
                 vehicleLabel={`${vehicle.brand} ${vehicle.model}`}
                 dailyPrice={Number(vehicle.daily_price)}
                 initialStartDate={from}
                 initialEndDate={to}
-                currentUser={
-                  currentUser
-                    ? {
-                        displayName: currentUser.displayName,
-                        email: currentUser.email,
-                      }
-                    : null
-                }
+                currentUser={{
+                  displayName: currentUser.displayName,
+                  email: currentUser.email,
+                  phone: currentUser.phone,
+                }}
               />
+            )}
+
+            {/* Reservar exige una cuenta de cliente: la reserva queda a su nombre. */}
+            {!isUnavailable && from && to && !currentUser && (
+              <div className="flex flex-col gap-3 rounded-2xl border bg-muted/40 p-4">
+                <p className="text-sm text-muted-foreground">
+                  Inicia sesión o crea tu cuenta para reservar este vehículo.
+                  Tus fechas se conservan.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    className="rounded-full"
+                    nativeButton={false}
+                    render={<Link href={`/login?next=${encodeURIComponent(selfHref)}`} />}
+                  >
+                    Iniciar sesión
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="rounded-full"
+                    nativeButton={false}
+                    render={<Link href={`/register-client?next=${encodeURIComponent(selfHref)}`} />}
+                  >
+                    Crear cuenta
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {!isUnavailable && from && to && currentUser && currentUser.role !== "cliente" && (
+              <p className="rounded-2xl border bg-muted/40 p-4 text-sm text-muted-foreground">
+                Las cuentas de administrador no pueden hacer reservas. Usa una
+                cuenta de cliente.
+              </p>
             )}
           </Card>
         </aside>

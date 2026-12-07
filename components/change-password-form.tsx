@@ -7,11 +7,17 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { createClient } from "@/lib/supabase/client"
+import { changePasswordAction } from "@/app/actions/auth"
 
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/
 
-export function ChangePasswordForm() {
+/**
+ * hasPassword=false: la cuenta solo entra con Google; aquí crea su contraseña
+ * (sin pedir la actual). Con contraseña, el API exige la actual.
+ */
+export function ChangePasswordForm({ hasPassword = true }: { hasPassword?: boolean }) {
+  const [currentPassword, setCurrentPassword] = React.useState("")
+  const [showCurrent, setShowCurrent] = React.useState(false)
   const [password, setPassword] = React.useState("")
   const [confirmPassword, setConfirmPassword] = React.useState("")
   const [showPassword, setShowPassword] = React.useState(false)
@@ -21,6 +27,11 @@ export function ChangePasswordForm() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
+    if (hasPassword && !currentPassword) {
+      setError("Escribe tu contraseña actual.")
+      return
+    }
 
     if (!PASSWORD_REGEX.test(password)) {
       setError("Usa al menos 8 caracteres, con mayúscula, minúscula y un número.")
@@ -35,25 +46,45 @@ export function ChangePasswordForm() {
     setError("")
     setIsPending(true)
 
-    const supabase = createClient()
-    const { error: updateError } = await supabase.auth.updateUser({ password })
+    const result = await changePasswordAction({
+      actual: hasPassword ? currentPassword : undefined,
+      nueva: password,
+    })
 
     setIsPending(false)
 
-    if (updateError) {
+    if (!result.ok) {
       toast.error("No pudimos actualizar tu contraseña.", {
-        description: updateError.message,
+        description: result.error,
       })
       return
     }
 
+    setCurrentPassword("")
     setPassword("")
     setConfirmPassword("")
-    toast.success("Contraseña actualizada correctamente.")
+    toast.success(hasPassword ? "Contraseña actualizada correctamente." : "Contraseña creada correctamente.")
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
+      {hasPassword ? (
+        <div className="grid gap-5 sm:grid-cols-2">
+          <PasswordField
+            id="current-password"
+            label="Contraseña actual"
+            value={currentPassword}
+            visible={showCurrent}
+            onVisibleChange={() => setShowCurrent((value) => !value)}
+            onChange={setCurrentPassword}
+            disabled={isPending}
+          />
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Entras con Google. Crea una contraseña para poder entrar también con tu correo.
+        </p>
+      )}
       <div className="grid gap-5 sm:grid-cols-2">
         <PasswordField
           id="new-password"
@@ -83,10 +114,10 @@ export function ChangePasswordForm() {
         <Button
           type="submit"
           variant="outline"
-          disabled={isPending || !password || !confirmPassword}
+          disabled={isPending || !password || !confirmPassword || (hasPassword && !currentPassword)}
         >
           <FiLock />
-          {isPending ? "Actualizando…" : "Cambiar contraseña"}
+          {isPending ? "Actualizando…" : hasPassword ? "Cambiar contraseña" : "Crear contraseña"}
         </Button>
       </div>
     </form>

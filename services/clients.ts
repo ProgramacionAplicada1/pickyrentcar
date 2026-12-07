@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import { apiOrNull } from "@/lib/api/server";
+import { toDateOnly, type ApiReservation } from "@/lib/api/types";
 
 export type TipoCliente = "registrado" | "invitado";
 
@@ -20,217 +21,113 @@ export type CLIENTE = {
   ultimaReserva: string;
 };
 
-export async function getClientsByOwner() { 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+/** Lo pagado de verdad: suma de pagos completados de la reserva. */
+function paidAmount(reservation: ApiReservation): number {
+  return (reservation.pagos ?? [])
+    .filter((p) => p.estado === "completado")
+    .reduce((acc, p) => acc + Number(p.monto), 0);
+}
 
-  if (!user) {
-    return [];
-  }
+/** Reservas de los vehículos del admin (el API ya filtra por dueño). */
+async function fetchOwnReservations(): Promise<ApiReservation[]> {
+  return (await apiOrNull<ApiReservation[]>("/reservas")) ?? [];
+}
 
-  const { data: vehicles, error: vehiclesError } = await supabase
-    .from("vehicles")
-    .select("id")
-    .eq("created_by", user.id);
+function estadoDe(statuses: string[]): EstadoCliente {
+  if (statuses.some((s) => s === "activa" || s === "confirmada")) return "activo";
+  if (statuses.every((s) => s === "finalizada")) return "finalizado";
+  return "pendiente_pago";
+}
 
-  if (vehiclesError || !vehicles) {
-    return [];
-  }
+export async function getClientsByOwner(): Promise<CLIENTE[]> {
+  const reservaciones = await fetchOwnReservations();
 
-  const vehicleIds = vehicles.map((vehicle) => vehicle.id);
-
-  if (vehicleIds.length === 0) {
-    return [];
-  }
-
-  const { data: reservaciones, error: reservationsError } = await supabase
-    .from("reservations")
-    .select("*")
-    .in("vehicle_id", vehicleIds);
-
-  if (reservationsError || !reservaciones) {
-    return [];
-  }
-
- const estadosValidos = [
-   "pendiente_pago",
-   "confirmada",
-   "activa",
-   "finalizada",
- ];
-
+  const estadosValidos = ["pendiente_pago", "confirmada", "activa", "finalizada"];
   const clientsMap = new Map<string, ClienteAcumulador>();
 
   for (const reservacion of reservaciones) {
-    if (!estadosValidos.includes(reservacion.status)) {
-      continue;
-    }
+    if (!estadosValidos.includes(reservacion.status)) continue;
 
-    const key = reservacion.client_id
-      ? reservacion.client_id
-      : (reservacion.client_email?.toLowerCase() ?? reservacion.client_phone);
+    // Invitados (reservas antiguas sin cuenta): se agrupan por correo o teléfono.
+    const key =
+      reservacion.clientId ??
+      reservacion.clientEmail?.toLowerCase() ??
+      reservacion.clientPhone ??
+      reservacion.id;
 
     if (!clientsMap.has(key)) {
       clientsMap.set(key, {
-        id: reservacion.client_id,
-        nombre: reservacion.client_name,
-        email: reservacion.client_email,
-        telefono: reservacion.client_phone,
-        tipo: reservacion.client_id ? "registrado" : "invitado",
-
+        id: reservacion.clientId,
+        nombre: reservacion.clientName,
+        email: reservacion.clientEmail ?? "",
+        telefono: reservacion.clientPhone ?? "",
+        tipo: reservacion.clientId ? "registrado" : "invitado",
         estado: "pendiente_pago",
-
         reservas: 0,
         totalPagado: 0,
-        ultimaReserva: reservacion.created_at,
+        ultimaReserva: reservacion.createdAt,
         reservationStatuses: [],
       });
     }
 
     const client = clientsMap.get(key)!;
-
     client.reservas++;
-
-    client.totalPagado += Number(reservacion.total_price);
-
-    if (new Date(reservacion.created_at) > new Date(client.ultimaReserva)) {
-      client.ultimaReserva = reservacion.created_at;
+    client.totalPagado += paidAmount(reservacion);
+    if (new Date(reservacion.createdAt) > new Date(client.ultimaReserva)) {
+      client.ultimaReserva = reservacion.createdAt;
     }
     client.reservationStatuses.push(reservacion.status);
   }
 
-  for (const client of clientsMap.values()) {
-    if (client.reservationStatuses.includes("activa")) {
-      client.estado = "activo";
-    } else if (
-      client.reservationStatuses.every((status) => status === "finalizada")
-    ) {
-      client.estado = "finalizado";
-    } else {
-      client.estado = "pendiente_pago";
-    }
-  }
-
-  console.log("===== CLIENTES ADMIN =====");
-  console.log("RESERVACIONES:", reservaciones);
-  console.log("CLIENTES MAP:", Array.from(clientsMap.values()));
-  console.log("==========================");
-
   return Array.from(clientsMap.values()).map(
-    ({ reservationStatuses, ...client }) => client,
+    ({ reservationStatuses, ...client }) => ({
+      ...client,
+      estado: estadoDe(reservationStatuses),
+    }),
   );
 }
 
-
-
-
-
 export async function getClientDetails(clientId: string) {
-  const supabase = await createClient();
+  const reservations = (await fetchOwnReservations())
+    .filter((r) => r.clientId === clientId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  if (reservations.length === 0) return null;
 
-  if (!user) {
-    return null;
-  }
-
- 
-  const { data: vehicles, error: vehiclesError } = await supabase
-    .from("vehicles")
-    .select("id")
-    .eq("created_by", user.id);
-
-  if (vehiclesError || !vehicles) {
-    console.error("Error obteniendo vehículos:", vehiclesError);
-    return null;
-  }
-
-  const vehicleIds = vehicles.map((vehicle) => vehicle.id);
-
-  if (vehicleIds.length === 0) {
-    return null;
-  }
-
-
-
-
-  
-  const { data: reservations, error: reservationsError } = await supabase
-    .from("reservations")
-    .select(
-      `
-      id,
-      numero,
-      client_id,
-      client_name,
-      client_email,
-      client_phone,
-      start_date,
-      end_date,
-      total_price,
-      status,
-      created_at,
-      vehicle:vehicles (
-        brand,
-        model
-      )
-    `,
-    )
-    .eq("client_id", clientId)
-    .in("vehicle_id", vehicleIds)
-    .order("created_at", { ascending: false });
-
-  if (reservationsError) {
-    console.error("Error obteniendo historial:", reservationsError);
-    return null;
-  }
-
-  if (!reservations || reservations.length === 0) {
-    return null;
-  }
-
-
-
-
-
-  const firstReservation = reservations[0];
-
+  const first = reservations[0];
   const client: CLIENTE = {
-    id: firstReservation.client_id,
-    nombre: firstReservation.client_name,
-    email: firstReservation.client_email ?? "",
-    telefono: firstReservation.client_phone ?? "",
+    id: first.clientId,
+    nombre: first.clientName,
+    email: first.clientEmail ?? "",
+    telefono: first.clientPhone ?? "",
     tipo: "registrado",
-    estado: reservations.some((r) => r.status === "activa")
-      ? "activo"
-      : reservations.every((r) => r.status === "finalizada")
-        ? "finalizado"
-        : "pendiente_pago",
+    estado: estadoDe(reservations.map((r) => r.status)),
     reservas: reservations.length,
-    totalPagado: reservations.reduce(
-      (total, reservation) => total + Number(reservation.total_price),
-      0,
-    ),
-    ultimaReserva: firstReservation.created_at,
+    totalPagado: reservations.reduce((total, r) => total + paidAmount(r), 0),
+    ultimaReserva: first.createdAt,
   };
 
-  
-
-
-
   const totalGastado = reservations.reduce(
-    (total, reservation) => total + Number(reservation.total_price),
+    (total, r) => total + Number(r.totalPrice),
     0,
   );
 
   return {
     client,
-    reservations,
+    reservations: reservations.map((r) => ({
+      id: r.id,
+      numero: r.numero,
+      client_id: r.clientId,
+      client_name: r.clientName,
+      client_email: r.clientEmail,
+      client_phone: r.clientPhone,
+      start_date: toDateOnly(r.startDate),
+      end_date: toDateOnly(r.endDate),
+      total_price: Number(r.totalPrice),
+      status: r.status,
+      created_at: r.createdAt,
+      vehicle: { brand: r.vehiculo.brand, model: r.vehiculo.model },
+    })),
     totalGastado,
   };
 }

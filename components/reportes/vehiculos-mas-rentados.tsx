@@ -1,23 +1,44 @@
 "use client";
 
-import { Bar, BarChart,CartesianGrid,ResponsiveContainer, Tooltip, XAxis,YAxis} from "recharts";
+import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts";
 
-type Vehiculos = {
-  data: {
-    nombre: string,
-    reservas: number
-  }[]}
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
 
-export function VehiculosMasRentados({ data }: Vehiculos) {
+const chartConfig = {
+  reservas: {
+    label: "Reservas",
+    // Color original del gráfico; en oscuro, el azul claro del tema.
+    theme: { light: "#2563eb", dark: "var(--tone-blue)" },
+  },
+} satisfies ChartConfig;
+
+type Props = {
+  data: { nombre: string; reservas: number }[];
+};
+
+export function VehiculosMasRentados({ data }: Props) {
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} layout="vertical">
-        <CartesianGrid strokeDasharray="3 3" />
-        <XAxis type="number" />
-        <YAxis type="category" dataKey="nombre" width={120} />
-        <Tooltip />
-        <Bar dataKey="reservas" fill="#2563eb" radius={[0, 6, 6, 0]} />
+    <ChartContainer config={chartConfig} className="aspect-auto h-72 w-full">
+      <BarChart data={data} layout="vertical" accessibilityLayer margin={{ right: 32 }}>
+        <CartesianGrid horizontal={false} />
+        <XAxis type="number" dataKey="reservas" hide allowDecimals={false} />
+        <YAxis
+          type="category"
+          dataKey="nombre"
+          width={120}
+          tickLine={false}
+          axisLine={false}
+        />
+        <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
+        <Bar dataKey="reservas" fill="var(--color-reservas)" radius={[0, 4, 4, 0]}>
+          <LabelList dataKey="reservas" position="right" className="fill-foreground" fontSize={12} />
+        </Bar>
       </BarChart>
-    </ResponsiveContainer>
+    </ChartContainer>
   );
 }

@@ -1,6 +1,8 @@
 import { revalidatePath } from "next/cache"
 
-import { createClient } from "@/lib/supabase/server"
+import { ApiError, api, apiOrNull } from "@/lib/api/server"
+import { mapPago, type ApiPago } from "@/lib/api/types"
+import { listReservationPayments } from "@/services/reservations"
 
 // ============================================================================
 // Types
@@ -26,6 +28,8 @@ export type PagoRow = {
   estado: PagoEstado
   referencia: string | null
   notas: string | null
+  comprobante_path: string | null
+  motivo_rechazo: string | null
   created_by: string | null
   created_at: string
   updated_at: string
@@ -47,388 +51,218 @@ export type CreatePagoInput = {
   estado?: PagoEstado
   referencia?: string | null
   notas?: string | null
+  comprobante_path?: string | null
 }
 
-export type PagoMutationResult =
-  | { ok: true; pago: PagoRow }
-  | { ok: false; error: string }
+export type PagoMutationResult = { ok: true } | { ok: false; error: string }
+
+export type PaymentDetails = {
+  banco: string | null
+  tipo_cuenta: string | null
+  numero_cuenta: string | null
+  titular_cuenta: string | null
+}
+
+type ApiPagoWithReservation = ApiPago & {
+  reservationId: string
+  reserva: {
+    numero: string
+    clientName: string
+    totalPrice: string | number
+    status: string
+  } | null
+}
+
+function revalidatePaymentPaths(reservationId?: string) {
+  revalidatePath("/dashboard")
+  revalidatePath("/dashboard/reservas")
+  revalidatePath("/dashboard/pagos")
+  revalidatePath("/dashboard/clientes")
+  revalidatePath("/mis-reservas")
+  if (reservationId) {
+    revalidatePath(`/dashboard/reservas/${reservationId}`)
+    revalidatePath(`/mis-reservas/${reservationId}`)
+  }
+}
+
+function failure(error: unknown, fallback: string): { ok: false; error: string } {
+  return {
+    ok: false,
+    error: error instanceof ApiError && error.status < 500 ? error.message : fallback,
+  }
+}
 
 // ============================================================================
 // Queries
 // ============================================================================
 
+/** Pagos de las reservas de los vehículos del admin (el más reciente primero). */
 export async function listPagos(): Promise<PagoRowWithReservation[]> {
-  const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("pagos")
-    .select(
-      "id, reservation_id, monto, metodo_pago, estado, referencia, notas, created_by, created_at, updated_at, reservations:reservation_id(numero, client_name, total_price, status)",
-    )
-    .order("created_at", { ascending: false });
-
-  console.log("========== LIST PAGOS ==========");
-  console.log("PAGOS ADMIN:", data);
-  console.log("ERROR LIST PAGOS:", error);
-  console.log("================================");
-
-  return (data ?? []).map((row) => {
-    const rawReservation = (row as { reservations: unknown }).reservations;
-
-    const reservation = Array.isArray(rawReservation)
-      ? (rawReservation[0] as PagoRowWithReservation["reservation"] | undefined)
-      : (rawReservation as PagoRowWithReservation["reservation"] | null);
-
-    return {
-      id: String(row.id),
-      reservation_id: String(row.reservation_id),
-      monto: Number(row.monto),
-      metodo_pago: row.metodo_pago as PagoMetodo,
-      estado: row.estado as PagoEstado,
-      referencia: (row.referencia as string | null) ?? null,
-      notas: (row.notas as string | null) ?? null,
-      created_by: (row.created_by as string | null) ?? null,
-      created_at: String(row.created_at),
-      updated_at: String(row.updated_at),
-      reservation: reservation ?? null,
-    } satisfies PagoRowWithReservation;
-  });
+  const data = await apiOrNull<ApiPagoWithReservation[]>("/pagos")
+  return (data ?? []).map((row) => ({
+    ...mapPago(row),
+    reservation: row.reserva
+      ? {
+          numero: row.reserva.numero,
+          client_name: row.reserva.clientName,
+          total_price: Number(row.reserva.totalPrice),
+          status: row.reserva.status,
+        }
+      : null,
+  }))
 }
 
 export async function listPagosByReservation(
   reservationId: string,
 ): Promise<PagoRow[]> {
-  const supabase = await createClient()
-  const { data } = await supabase
-    .from("pagos")
-    .select(
-      "id, reservation_id, monto, metodo_pago, estado, referencia, notas, created_by, created_at, updated_at",
-    )
-    .eq("reservation_id", reservationId)
-    .order("created_at", { ascending: false })
-
-  return (data ?? []).map((row) => ({
-    id: String(row.id),
-    reservation_id: String(row.reservation_id),
-    monto: Number(row.monto),
-    metodo_pago: row.metodo_pago as PagoMetodo,
-    estado: row.estado as PagoEstado,
-    referencia: (row.referencia as string | null) ?? null,
-    notas: (row.notas as string | null) ?? null,
-    created_by: (row.created_by as string | null) ?? null,
-    created_at: String(row.created_at),
-    updated_at: String(row.updated_at),
-  }))
+  return listReservationPayments(reservationId)
 }
 
-export async function getPagoById(id: string): Promise<PagoRow | null> {
-  const supabase = await createClient()
-  const { data } = await supabase
-    .from("pagos")
-    .select(
-      "id, reservation_id, monto, metodo_pago, estado, referencia, notas, created_by, created_at, updated_at",
-    )
-    .eq("id", id)
-    .maybeSingle()
-
+/** Datos bancarios del dueño del vehículo de una reserva propia por pagar. */
+export async function getPaymentDetails(
+  reservationId: string,
+): Promise<PaymentDetails | null> {
+  const data = await apiOrNull<{
+    banco: string | null
+    tipoCuenta: string | null
+    numeroCuenta: string | null
+    titularCuenta: string | null
+  }>(`/reservas/mis-reservas/${encodeURIComponent(reservationId)}/datos-pago`)
   if (!data) return null
   return {
-    id: String(data.id),
-    reservation_id: String(data.reservation_id),
-    monto: Number(data.monto),
-    metodo_pago: data.metodo_pago as PagoMetodo,
-    estado: data.estado as PagoEstado,
-    referencia: (data.referencia as string | null) ?? null,
-    notas: (data.notas as string | null) ?? null,
-    created_by: (data.created_by as string | null) ?? null,
-    created_at: String(data.created_at),
-    updated_at: String(data.updated_at),
+    banco: data.banco,
+    tipo_cuenta: data.tipoCuenta,
+    numero_cuenta: data.numeroCuenta,
+    titular_cuenta: data.titularCuenta,
   }
 }
 
-export async function reservationHasCompletedPayment(
-  reservationId: string,
-): Promise<boolean> {
-  const supabase = await createClient()
-  const { data } = await supabase
-    .from("pagos")
-    .select("id")
-    .eq("reservation_id", reservationId)
-    .eq("estado", "completado")
-    .limit(1)
-  return Boolean(data && data.length > 0)
+/** URL temporal (10 min) para ver un comprobante privado. */
+export async function getComprobanteUrl(
+  path: string | null,
+): Promise<string | null> {
+  if (!path) return null
+  const data = await apiOrNull<{ url: string }>(
+    `/archivos/comprobantes/url?path=${encodeURIComponent(path)}`,
+  )
+  return data?.url ?? null
+}
+
+export async function getIncomeByMonth(
+  year: number = new Date().getFullYear(),
+) {
+  const pagos = await listPagos()
+
+  const meses = [
+    "Ene", "Feb", "Mar", "Abr", "May", "Jun",
+    "Jul", "Ago", "Sep", "Oct", "Nov", "Dic",
+  ]
+
+  const ingresos = Array.from({ length: 12 }, (_, index) => ({
+    mes: meses[index],
+    ingresos: 0,
+  }))
+
+  pagos.forEach((pago) => {
+    if (pago.estado !== "completado") return
+    const fecha = new Date(pago.created_at)
+    if (fecha.getFullYear() !== year) return
+    ingresos[fecha.getMonth()].ingresos += pago.monto
+  })
+
+  return ingresos
 }
 
 // ============================================================================
 // Mutations
 // ============================================================================
 
+/** El cliente informa su pago (Transferencia o Efectivo). El API toma el monto de la reserva. */
 export async function createPago(
   input: CreatePagoInput,
 ): Promise<PagoMutationResult> {
-  const supabase = await createClient();
-
-  const { data: debugAuth, error: debugError } =
-    await supabase.rpc("debug_auth_context");
-
-  console.log("DEBUG AUTH CONTEXT:", debugAuth);
-  console.log("DEBUG AUTH ERROR:", debugError);
-
-  console.log("SUPABASE URL:", process.env.NEXT_PUBLIC_SUPABASE_URL);
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  console.log("USUARIO AUTENTICADO:", user?.id);
-
-  if (!user) {
-    return {
-      ok: false,
-      error: "Tu sesión ha expirado. Inicia sesión de nuevo.",
-    };
-  }
-
   if (!input.reservation_id) {
-    return {
-      ok: false,
-      error: "Selecciona una reserva.",
-    };
+    return { ok: false, error: "Selecciona una reserva." }
   }
-
-  if (!Number.isFinite(input.monto) || input.monto <= 0) {
-    return {
-      ok: false,
-      error: "El monto debe ser mayor que 0.",
-    };
-  }
-
   if (!PAGO_METODOS.includes(input.metodo_pago)) {
-    return {
-      ok: false,
-      error: "Método de pago inválido.",
-    };
+    return { ok: false, error: "Método de pago inválido." }
   }
 
- //const estado: PagoEstado = "pendiente";
- const estado: PagoEstado = input.estado ?? "pendiente";
-
-  // Verificamos que el usuario sea dueño de la reserva
-  const { data: ownsReservation, error: ownsError } = await supabase.rpc(
-    "user_owns_reservation",
-    {
-      p_reservation_id: input.reservation_id,
-    },
-  );
-
-  console.log("¿USUARIO ES DUEÑO DE LA RESERVA?:", ownsReservation);
-
-  console.log("ERROR DE user_owns_reservation:", ownsError);
-
-  if (ownsError) {
-    return {
-      ok: false,
-      error: "No se pudo verificar la reserva.",
-    };
-  }
-
-  if (!ownsReservation) {
-    return {
-      ok: false,
-      error: "No tienes permiso para registrar este pago.",
-    };
-  }
-
-  // ============================================================
-  // INSERT DE PRUEBA
-  // ============================================================
-
-  const { data: testSession } = await supabase.auth.getSession();
-
-  console.log("SESSION USER:", testSession.session?.user.id);
-
-  console.log("ACCESS TOKEN EXISTE:", !!testSession.session?.access_token);
-
-
-  const { data, error } = await supabase
-    .from("pagos")
-    .insert({
-      reservation_id: input.reservation_id,
-      monto: input.monto,
-      metodo_pago: input.metodo_pago,
-      estado,
-      referencia: input.referencia ?? null,
-      notas: input.notas ?? null,
-      created_by: user.id,
+  try {
+    await api("/pagos", {
+      method: "POST",
+      body: {
+        reservationId: input.reservation_id,
+        metodoPago: input.metodo_pago,
+        referencia: input.referencia ?? undefined,
+        notas: input.notas ?? undefined,
+        comprobantePath: input.comprobante_path ?? undefined,
+      },
     })
-    .select(
-      "id, reservation_id, monto, metodo_pago, estado, referencia, notas, created_by, created_at, updated_at",
-    )
-    .single();
-
-  if (error || !data) {
-    console.error("ERROR REAL DE SUPABASE AL CREAR PAGO:", error);
-
-    console.error("DATA DEL INSERT:", data);
-
-    return {
-      ok: false,
-      error: error?.message ?? "El pago no pudo ser creado.",
-    };
+  } catch (error) {
+    return failure(error, "El pago no pudo ser registrado. Inténtalo de nuevo.")
   }
 
-  console.log("PAGO INSERTADO CORRECTAMENTE:", data);
-
-  revalidatePath("/dashboard/reservas");
-  revalidatePath("/dashboard/pagos");
-
-  return {
-    ok: true,
-    pago: {
-      id: String(data.id),
-      reservation_id: String(data.reservation_id),
-      monto: Number(data.monto),
-      metodo_pago: data.metodo_pago as PagoMetodo,
-      estado: data.estado as PagoEstado,
-      referencia: (data.referencia as string | null) ?? null,
-      notas: (data.notas as string | null) ?? null,
-      created_by: (data.created_by as string | null) ?? null,
-      created_at: String(data.created_at),
-      updated_at: String(data.updated_at),
-    },
-  };
+  revalidatePaymentPaths(input.reservation_id)
+  return { ok: true }
 }
 
+/**
+ * El admin confirma que recibió el pago: pago → completado y
+ * reserva pendiente_pago → confirmada (en una transacción del API).
+ */
+export async function confirmPago(pagoId: string): Promise<PagoMutationResult> {
+  try {
+    await api(`/pagos/${encodeURIComponent(pagoId)}/confirmar`, { method: "PUT" })
+  } catch (error) {
+    if (error instanceof ApiError && error.message.includes("no está pendiente de pago")) {
+      return { ok: false, error: "La reserva ya no está por pagar (puede haber sido cancelada)." }
+    }
+    if (error instanceof ApiError && error.message.includes("El pago no está pendiente")) {
+      return { ok: false, error: "Este pago ya fue revisado." }
+    }
+    return failure(error, "No se pudo confirmar el pago.")
+  }
 
-
-export async function getIncomeByMonth() {
-  const pagos = await listPagos();
-
-  const meses = [
-    "Ene",
-    "Feb",
-    "Mar",
-    "Abr",
-    "May",
-    "Jun",
-    "Jul",
-    "Ago",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dic",
-  ];
-
-  const ingresos = Array.from({ length: 12 }, (_, index) => ({
-    mes: meses[index],
-    ingresos: 0,
-  }));
-
-  pagos.forEach((pago) => {
-    if (pago.estado !== "completado") return;
-
-    const mes = new Date(pago.created_at).getMonth();
-
-    ingresos[mes].ingresos += pago.monto;
-  });
-
-  return ingresos;
+  revalidatePaymentPaths()
+  return { ok: true }
 }
 
+/**
+ * El admin rechaza el pago (no llegó, referencia incorrecta…). El cliente ve
+ * el motivo y recibe un plazo nuevo de 48 h para volver a pagar.
+ */
+export async function rejectPago(
+  pagoId: string,
+  motivo: string,
+): Promise<PagoMutationResult> {
+  const reason = motivo.trim()
+  if (reason.length < 3) {
+    return { ok: false, error: "Indica el motivo del rechazo." }
+  }
+
+  try {
+    await api(`/pagos/${encodeURIComponent(pagoId)}/rechazar`, {
+      method: "PUT",
+      body: { motivoRechazo: reason.slice(0, 500) },
+    })
+  } catch (error) {
+    if (error instanceof ApiError && error.message.includes("El pago no está pendiente")) {
+      return { ok: false, error: "Este pago ya fue revisado." }
+    }
+    return failure(error, "No se pudo rechazar el pago.")
+  }
+
+  revalidatePaymentPaths()
+  return { ok: true }
+}
+
+/** Compatibilidad: completado → confirmPago, fallido → rejectPago. */
 export async function updatePagoEstado(
   pagoId: string,
   estado: PagoEstado,
 ): Promise<PagoMutationResult> {
-  if (!PAGO_ESTADOS.includes(estado)) {
-    return { ok: false, error: "Estado de pago inválido." };
-  }
-
-  const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("pagos")
-    .update({ estado })
-    .eq("id", pagoId)
-    .select(
-      "id, reservation_id, monto, metodo_pago, estado, referencia, notas, created_by, created_at, updated_at",
-    )
-    .single();
-
-  if (error || !data) {
-    return {
-      ok: false,
-      error: "No se pudo actualizar el estado del pago.",
-    };
-  }
-
-  if (estado === "completado") {
-    const { error: reservationError } = await supabase
-      .from("reservations")
-      .update({ status: "activa" })
-      .eq("id", data.reservation_id);
-
-   if (reservationError) {
-     console.error("ERROR REAL AL CONFIRMAR RESERVA:", reservationError);
-
-     return {
-       ok: false,
-       error: reservationError.message,
-     };
-   }
-  }
-
-revalidatePath("/dashboard/reservas");
-revalidatePath("/dashboard/pagos");
-revalidatePath("/dashboard/clientes");
-
-  return {
-    ok: true,
-    pago: {
-      id: String(data.id),
-      reservation_id: String(data.reservation_id),
-      monto: Number(data.monto),
-      metodo_pago: data.metodo_pago as PagoMetodo,
-      estado: data.estado as PagoEstado,
-      referencia: (data.referencia as string | null) ?? null,
-      notas: (data.notas as string | null) ?? null,
-      created_by: (data.created_by as string | null) ?? null,
-      created_at: String(data.created_at),
-      updated_at: String(data.updated_at),
-    },
-  };
-}
-
-export async function deletePago(pagoId: string): Promise<PagoMutationResult> {
-  const supabase = await createClient()
-  const { data, error } = await supabase
-    .from("pagos")
-    .delete()
-    .eq("id", pagoId)
-    .select("reservation_id")
-    .single()
-
-  if (error || !data) {
-    return { ok: false, error: "No se pudo eliminar el pago." }
-  }
-
-  revalidatePath("/dashboard/reservas")
-  revalidatePath("/dashboard/pagos")
-
-  return {
-    ok: true,
-    pago: {
-      id: pagoId,
-      reservation_id: String(data.reservation_id),
-      monto: 0,
-      metodo_pago: "Efectivo",
-      estado: "pendiente",
-      referencia: null,
-      notas: null,
-      created_by: null,
-      created_at: "",
-      updated_at: "",
-    },
-  }
-
-  
+  if (estado === "completado") return confirmPago(pagoId)
+  if (estado === "fallido") return rejectPago(pagoId, "Pago rechazado por el administrador.")
+  return { ok: false, error: "Estado de pago no soportado." }
 }

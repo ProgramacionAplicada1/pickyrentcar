@@ -1,11 +1,13 @@
 import { revalidatePath } from "next/cache";
 
-import { createClient } from "@/lib/supabase/server";
+import { ApiError, api, apiOrNull } from "@/lib/api/server";
 import {
-  RESERVATION_STATUSES,
-  type ReservationStatus,
-  nextReservationStatus,
-} from "@/lib/vehicles/reservation-status";
+  mapPago,
+  mapReservationBase,
+  mapVehicle,
+  type ApiReservation,
+} from "@/lib/api/types";
+import { isReservationStatus } from "@/lib/vehicles/reservation-status";
 
 // ============================================================================
 // Types
@@ -23,6 +25,7 @@ export type ReservationRow = {
   daily_price: number;
   total_price: number;
   status: string;
+  payment_due_at: string | null;
   notes: string | null;
   location: string | null;
   created_at: string;
@@ -44,6 +47,7 @@ export type ReservationRow = {
 
 export type ReservationStats = {
   total: number;
+  /** Pagadas y vigentes: confirmadas + en curso. */
   activas: number;
   hoy: number;
   facturado: number;
@@ -54,158 +58,58 @@ export type ReservationMutationResult = {
   error?: string;
 };
 
+const OVERLAP_ERROR =
+  "Las fechas de esta reserva se cruzan con otra reserva confirmada o por pagar del mismo vehículo.";
+
 // ============================================================================
 // Helpers
 // ============================================================================
 
-function isReservationStatus(value: string): value is ReservationStatus {
-  return (RESERVATION_STATUSES as readonly string[]).includes(value);
+function mapReservation(r: ApiReservation): ReservationRow {
+  const v = mapVehicle(r.vehiculo);
+  return {
+    ...mapReservationBase(r),
+    vehicle: {
+      id: v.id,
+      brand: v.brand,
+      model: v.model,
+      year: v.year,
+      plate: v.plate,
+      image_urls: v.image_urls,
+      nombre: v.nombre,
+      status: v.status,
+      category: v.category,
+      transmission: v.transmission,
+      fuel_type: v.fuel_type,
+    },
+  };
 }
 
-function normalizeImageUrls(value: unknown): string[] {
-  return Array.isArray(value) ? (value as string[]) : [];
+/** Reservas del admin tal como vienen del API (con sus pagos). */
+async function fetchOwnReservations(): Promise<ApiReservation[]> {
+  return (await apiOrNull<ApiReservation[]>("/reservas")) ?? [];
+}
+
+function revalidateReservation(reservationId: string) {
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/reservas");
+  revalidatePath(`/dashboard/reservas/${reservationId}`);
+  revalidatePath("/dashboard/pagos");
 }
 
 // ============================================================================
-// Queries
+// Queries (el API filtra por los vehículos del admin y vence las por pagar)
 // ============================================================================
 
-export async function listReservations(
-  startDate?: string,
-  endDate?: string,
-): Promise<ReservationRow[]> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return [];
-
-  // Defense-in-depth: pre-fetch IDs de vehículos del admin y filtrar
-  // por ellos. Aunque RLS esté roto (ej. política huérfana), esto limita
-  // el resultado a vehículos propios.
-  const { data: ownedVehicles } = await supabase
-    .from("vehicles")
-    .select("id")
-    .eq("created_by", user.id);
-  const ownedVehicleIds = (ownedVehicles ?? []).map((v) =>
-    String((v as { id: string }).id),
-  );
-  if (ownedVehicleIds.length === 0) return [];
-
-  const { data } = await supabase
-    .from("reservations")
-    .select(
-      "id, numero, client_name, client_email, client_phone, start_date, end_date, days, daily_price, total_price, status, notes, location, created_at, updated_at, vehicles:vehicle_id(id, brand, model, year, plate, image_urls, nombre, status, category, transmission, fuel_type)",
-    )
-    .in("vehicle_id", ownedVehicleIds)
-    .order("created_at", { ascending: false });
-
-  return (data ?? []).map((row) => {
-    const rawVehicle = (row as { vehicles: unknown }).vehicles;
-    const vehicle = Array.isArray(rawVehicle)
-      ? rawVehicle[0]
-      : (rawVehicle as ReservationRow["vehicle"] | null);
-
-    return {
-      id: String((row as { id: string }).id),
-      numero: String((row as { numero: string }).numero),
-      client_name: String((row as { client_name: string }).client_name),
-      client_email:
-        (row as { client_email: string | null }).client_email ?? null,
-      client_phone: String((row as { client_phone: string }).client_phone),
-      start_date: String((row as { start_date: string }).start_date),
-      end_date: String((row as { end_date: string }).end_date),
-      days: Number((row as { days: number }).days),
-      daily_price: Number((row as { daily_price: number }).daily_price),
-      total_price: Number((row as { total_price: number }).total_price),
-      status: String((row as { status: string }).status),
-      notes: (row as { notes: string | null }).notes ?? null,
-      location: (row as { location: string | null }).location ?? null,
-      created_at: String((row as { created_at: string }).created_at),
-      updated_at: String((row as { updated_at: string }).updated_at),
-      vehicle: {
-        id: String(vehicle?.id ?? ""),
-        brand: String(vehicle?.brand ?? ""),
-        model: String(vehicle?.model ?? ""),
-        year: Number(vehicle?.year ?? 0),
-        plate: String(vehicle?.plate ?? ""),
-        image_urls: normalizeImageUrls(vehicle?.image_urls),
-        nombre: vehicle?.nombre ?? null,
-        status: String(vehicle?.status ?? ""),
-        category: String(vehicle?.category ?? ""),
-        transmission: String(vehicle?.transmission ?? ""),
-        fuel_type: String(vehicle?.fuel_type ?? ""),
-      },
-    } satisfies ReservationRow;
-  });
+export async function listReservations(): Promise<ReservationRow[]> {
+  return (await fetchOwnReservations()).map(mapReservation);
 }
 
 export async function getReservationById(
   id: string,
 ): Promise<ReservationRow | null> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
-
-  // Defense-in-depth: pre-fetch owned vehicle IDs y filtrar.
-  const { data: ownedVehicles } = await supabase
-    .from("vehicles")
-    .select("id")
-    .eq("created_by", user.id);
-  const ownedVehicleIds = (ownedVehicles ?? []).map((v) =>
-    String((v as { id: string }).id),
-  );
-  if (ownedVehicleIds.length === 0) return null;
-
-  const { data } = await supabase
-    .from("reservations")
-    .select(
-      "id, numero, client_name, client_email, client_phone, start_date, end_date, days, daily_price, total_price, status, notes, location, created_at, updated_at, vehicles:vehicle_id(id, brand, model, year, plate, image_urls, nombre, status, category, transmission, fuel_type)",
-    )
-    .eq("id", id)
-    .in("vehicle_id", ownedVehicleIds)
-    .maybeSingle();
-
-  if (!data) return null;
-
-  const rawVehicle = (data as { vehicles: unknown }).vehicles;
-  const vehicle = Array.isArray(rawVehicle)
-    ? rawVehicle[0]
-    : (rawVehicle as ReservationRow["vehicle"] | null);
-
-  return {
-    id: String((data as { id: string }).id),
-    numero: String((data as { numero: string }).numero),
-    client_name: String((data as { client_name: string }).client_name),
-    client_email:
-      (data as { client_email: string | null }).client_email ?? null,
-    client_phone: String((data as { client_phone: string }).client_phone),
-    start_date: String((data as { start_date: string }).start_date),
-    end_date: String((data as { end_date: string }).end_date),
-    days: Number((data as { days: number }).days),
-    daily_price: Number((data as { daily_price: number }).daily_price),
-    total_price: Number((data as { total_price: number }).total_price),
-    status: String((data as { status: string }).status),
-    notes: (data as { notes: string | null }).notes ?? null,
-    location: (data as { location: string | null }).location ?? null,
-    created_at: String((data as { created_at: string }).created_at),
-    updated_at: String((data as { updated_at: string }).updated_at),
-    vehicle: {
-      id: String(vehicle?.id ?? ""),
-      brand: String(vehicle?.brand ?? ""),
-      model: String(vehicle?.model ?? ""),
-      year: Number(vehicle?.year ?? 0),
-      plate: String(vehicle?.plate ?? ""),
-      image_urls: normalizeImageUrls(vehicle?.image_urls),
-      nombre: vehicle?.nombre ?? null,
-      status: String(vehicle?.status ?? ""),
-      category: String(vehicle?.category ?? ""),
-      transmission: String(vehicle?.transmission ?? ""),
-      fuel_type: String(vehicle?.fuel_type ?? ""),
-    },
-  } satisfies ReservationRow;
+  const data = await apiOrNull<ApiReservation>(`/reservas/${encodeURIComponent(id)}`);
+  return data ? mapReservation(data) : null;
 }
 
 export async function getReservationsByStatus() {
@@ -213,6 +117,7 @@ export async function getReservationsByStatus() {
 
   const estados = [
     "pendiente",
+    "pendiente_pago",
     "confirmada",
     "activa",
     "finalizada",
@@ -228,155 +133,116 @@ export async function getReservationsByStatus() {
 }
 
 export async function getReservationStats(): Promise<ReservationStats> {
-  const reservations = await listReservations();
+  const raw = await fetchOwnReservations();
+  const reservations = raw.map(mapReservation);
   const todayIso = new Date().toISOString().slice(0, 10);
-
-  // Reservas con al menos un pago completado (auto-promoción + gate).
-  const reservationsWithPaidPayment =
-    await getReservationIdsWithCompletedPayment();
 
   const total = reservations.length;
   const activas = reservations.filter(
-    (r) =>
-      (r.status === "confirmada" || r.status === "activa") &&
-      reservationsWithPaidPayment.has(r.id),
+    (r) => r.status === "confirmada" || r.status === "activa",
   ).length;
   const hoy = reservations.filter(
-    (r) => r.start_date <= todayIso && r.end_date >= todayIso,
+    (r) =>
+      r.status !== "cancelada" &&
+      r.start_date <= todayIso &&
+      r.end_date >= todayIso,
   ).length;
-  const facturado = await getTotalFacturadoFromCompletedPagos(
-  reservations.map((reservation) => reservation.id),
-);
+  const facturado = raw
+    .flatMap((r) => r.pagos ?? [])
+    .filter((p) => p.estado === "completado")
+    .reduce((acc, p) => acc + Number(p.monto), 0);
 
   return { total, activas, hoy, facturado };
 }
 
-// ============================================================================
-// Internal helpers (payments-aware stats)
-// ============================================================================
-
-async function getReservationIdsWithCompletedPayment(): Promise<Set<string>> {
-  const { createClient } = await import("@/lib/supabase/server");
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("pagos")
-    .select("reservation_id")
-    .eq("estado", "completado");
-  const ids = new Set<string>();
-  for (const row of data ?? []) {
-    ids.add(String((row as { reservation_id: string }).reservation_id));
-  }
-  return ids;
-}
-
+/** IDs de reservas con al menos un pago completado. */
 export async function getReservationsWithPaymentStatus(): Promise<Set<string>> {
-  return getReservationIdsWithCompletedPayment();
-}
-
-async function getTotalFacturadoFromCompletedPagos(
-  reservationIds: string[],
-): Promise<number> {
-  if (reservationIds.length === 0) {
-    return 0;
-  }
-
-  const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("pagos")
-    .select("monto")
-    .eq("estado", "completado")
-    .in("reservation_id", reservationIds);
-
-  if (error) {
-    console.error("ERROR OBTENIENDO FACTURACIÓN:", error);
-    return 0;
-  }
-
-  return (data ?? []).reduce(
-    (acc, row) => acc + Number((row as { monto: number }).monto),
-    0,
+  const raw = await fetchOwnReservations();
+  return new Set(
+    raw.filter((r) => r.pagos?.some((p) => p.estado === "completado")).map((r) => r.id),
   );
 }
+
+/** IDs de reservas con un pago reportado pendiente de revisión. */
+export async function getReservationsWithPendingPayment(): Promise<Set<string>> {
+  const raw = await fetchOwnReservations();
+  return new Set(
+    raw.filter((r) => r.pagos?.some((p) => p.estado === "pendiente")).map((r) => r.id),
+  );
+}
+
+/** Pagos de una reserva del admin (el más reciente primero). */
+export async function listReservationPayments(reservationId: string) {
+  const data = await apiOrNull<ApiReservation>(`/reservas/${encodeURIComponent(reservationId)}`);
+  return (data?.pagos ?? []).map((p) => mapPago(p, reservationId));
+}
+
 // ============================================================================
 // Mutations
 // ============================================================================
 
+function mutationError(error: unknown, fallback: string): ReservationMutationResult {
+  if (error instanceof ApiError) {
+    if (error.status === 409 && error.message.includes("disponible")) {
+      return { ok: false, error: OVERLAP_ERROR };
+    }
+    if (error.status < 500) return { ok: false, error: error.message };
+  }
+  return { ok: false, error: fallback };
+}
 
-
+/**
+ * Avanza la reserva al siguiente estado manual:
+ *   pendiente → pendiente_pago (aceptar: abre el plazo de 48 h)
+ *   confirmada → activa (entregar el vehículo)
+ *   activa → finalizada
+ * pendiente_pago → confirmada solo ocurre al confirmar un pago.
+ */
 export async function advanceReservationStatus(
   reservationId: string,
 ): Promise<ReservationMutationResult> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { ok: false, error: "Sesión expirada." };
-
-  const { data: row } = await supabase
-    .from("reservations")
-    .select("status")
-    .eq("id", reservationId)
-    .maybeSingle();
-
-  if (!row) return { ok: false, error: "La reserva no existe." };
-
-  const current = (row as { status: string }).status;
-  if (!isReservationStatus(current)) {
+  const current = await getReservationById(reservationId);
+  if (!current) return { ok: false, error: "La reserva no existe." };
+  if (!isReservationStatus(current.status)) {
     return { ok: false, error: "Estado actual no reconocido." };
   }
-
-  const next = nextReservationStatus(current);
-
-  console.log("ESTADO ACTUAL:", current);
-  console.log("SIGUIENTE ESTADO:", next);
-  console.log("RESERVA:", reservationId);
-  
-  if (!next) {
-    return { ok: false, error: "No hay siguiente estado disponible." };
-  }
-
-  const { error } = await supabase
-    .from("reservations")
-    .update({ status: next })
-    .eq("id", reservationId);
-
-  if (error) {
-    console.error("ERROR ACTUALIZANDO RESERVA:", error);
-
+  if (current.status === "pendiente_pago") {
     return {
       ok: false,
-      error: error.message,
+      error: "La reserva se confirma al aprobar el pago del cliente.",
     };
   }
 
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/reservas");
-  revalidatePath(`/dashboard/reservas/${reservationId}`);
+  const paso = {
+    pendiente: "aceptar",
+    confirmada: "entregar",
+    activa: "finalizar",
+  }[current.status as "pendiente" | "confirmada" | "activa"];
+  if (!paso) return { ok: false, error: "No hay siguiente estado disponible." };
+
+  try {
+    await api(`/reservas/${encodeURIComponent(reservationId)}/${paso}`, { method: "PUT" });
+  } catch (error) {
+    return mutationError(error, "No se pudo actualizar el estado de la reserva.");
+  }
+
+  revalidateReservation(reservationId);
   return { ok: true };
 }
 
-
-
+/** Cancela (pendiente, por pagar o confirmada); los pagos en revisión pasan a rechazados. */
 export async function cancelReservation(
   reservationId: string,
 ): Promise<ReservationMutationResult> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { ok: false, error: "Sesión expirada." };
-
-  const { error } = await supabase
-    .from("reservations")
-    .update({ status: "cancelada" })
-    .eq("id", reservationId);
-
-  if (error) {
-    return { ok: false, error: "No se pudo cancelar la reserva." };
+  try {
+    await api(`/reservas/${encodeURIComponent(reservationId)}/cancelar`, { method: "PUT" });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      return { ok: false, error: "Esta reserva ya no se puede cancelar." };
+    }
+    return mutationError(error, "No se pudo cancelar la reserva.");
   }
 
-  revalidatePath("/dashboard/reservas");
-  revalidatePath(`/dashboard/reservas/${reservationId}`);
+  revalidateReservation(reservationId);
   return { ok: true };
 }

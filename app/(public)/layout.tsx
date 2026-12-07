@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { MobileNav } from "@/components/public/mobile-nav"
 import { ScrollToSection } from "@/components/ui/scroll-to-section"
 import { PublicUserMenu } from "@/components/public-user-menu"
-import { getCurrentUser } from "@/services/auth"
+import { getCurrentUser, homeForRole } from "@/services/auth"
 
 export const metadata = {
   title: "Catálogo · PickyRentCar",
@@ -18,7 +18,9 @@ export default async function PublicLayout({
   children: React.ReactNode
 }) {
   const user = await getCurrentUser()
-  const isAdmin = user?.role === "admin"
+  // Admin y superadmin no usan las páginas de cliente: van a su panel.
+  const isAdmin = !!user && user.role !== "cliente"
+  const panelHref = user ? homeForRole(user.role) : "/"
 
   return (
     <div className="flex min-h-svh flex-col bg-background">
@@ -29,9 +31,15 @@ export default async function PublicLayout({
             className="flex items-center gap-3"
             aria-label="PickyRentCar inicio"
           >
-            <span className="flex size-11 items-center justify-center rounded-2xl bg-primary shadow-sm">
-              <Image src="/PickyLogo.svg" alt="" width={34} height={34} className="brightness-0 invert" priority />
-            </span>
+            {/* Logo suelto y en negro sobre el encabezado claro. */}
+            <Image
+              src="/PickyLogo.svg"
+              alt=""
+              width={44}
+              height={44}
+              className="size-11 brightness-0"
+              priority
+            />
             <span className="hidden text-lg font-bold tracking-tight sm:inline">
               PickyRentCar
             </span>
@@ -64,7 +72,7 @@ export default async function PublicLayout({
                 size="sm"
                 className="rounded-full"
                 nativeButton={false}
-                render={<Link href="/dashboard" />}
+                render={<Link href={panelHref} />}
               >
                 Ir al panel
               </Button>
@@ -79,12 +87,14 @@ export default async function PublicLayout({
                 <PublicUserMenu
                   displayName={user.displayName}
                   email={user.email}
+                  avatarUrl={user.avatarUrl}
                 />
               </>
             )}
             <MobileNav
               isAuthenticated={Boolean(user)}
               isAdmin={isAdmin}
+              panelHref={panelHref}
               displayName={user?.displayName ?? null}
               email={user?.email ?? null}
             />
