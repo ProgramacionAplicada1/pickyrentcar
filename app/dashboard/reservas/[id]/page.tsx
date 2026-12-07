@@ -34,7 +34,7 @@ const PAGO_ESTADO_LABEL: Record<PagoEstado, string> = {
 
 
 export const metadata = {
-  title: "Detalle de reserva · PickyRentCar",
+  title: "Detalle de reserva",
 }
 
 type Props = {

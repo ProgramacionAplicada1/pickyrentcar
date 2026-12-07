@@ -4,7 +4,7 @@ import { BackButton } from "@/components/ui/back-button"
 import { VehicleForm } from "@/components/vehicles/vehicle-form"
 
 export const metadata = {
-  title: "Crear vehículo · PickyRentCar",
+  title: "Crear vehículo",
 }
 
 export default function NewVehiclePage() {

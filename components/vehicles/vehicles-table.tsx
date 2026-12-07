@@ -28,7 +28,11 @@ import {
 import { Button } from "@/components/ui/button"
 
 import { StatusBadge } from "@/components/vehicles/status-badge"
-import { DeleteVehicleDialog } from "@/components/vehicles/delete-vehicle-dialog"
+import {
+  DELETE_VEHICLE_HINT,
+  DeleteVehicleDialog,
+  canDeleteVehicle,
+} from "@/components/vehicles/delete-vehicle-dialog"
 import {
   type VehicleRow,
   getCoverUrl,
@@ -141,8 +145,16 @@ function RowItem({ vehicle }: { vehicle: VehicleRow }) {
             <DropdownMenuItem
               variant="destructive"
               onClick={() => setDialogOpen(true)}
+              disabled={!canDeleteVehicle(vehicle.status)}
             >
-              Eliminar
+              {canDeleteVehicle(vehicle.status) ? (
+                "Eliminar"
+              ) : (
+                <span className="flex flex-col">
+                  Eliminar
+                  <span className="text-xs text-muted-foreground">{DELETE_VEHICLE_HINT}</span>
+                </span>
+              )}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

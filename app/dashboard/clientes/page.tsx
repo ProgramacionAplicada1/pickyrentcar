@@ -1,7 +1,7 @@
 import { getClientsByOwner } from "@/services/clients";
 import { ClientsPageClient } from "../../../components/clientes/Clientes";
 
-export const metadata = { title: "Clientes · PickyRentCar" };
+export const metadata = { title: "Clientes" };
 
 export default async function ClientesPage() {
   const clientes = await getClientsByOwner();

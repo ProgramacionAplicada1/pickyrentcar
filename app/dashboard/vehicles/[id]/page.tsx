@@ -30,7 +30,7 @@ import { formatCurrency } from "@/lib/utils/formatCurrency"
 import { getVehicleById } from "@/services/vehicles"
 
 export const metadata = {
-  title: "Vehículo · PickyRentCar",
+  title: "Vehículo",
 }
 
 type Props = {
@@ -193,6 +193,7 @@ export default async function VehicleDetailPage({ params }: Props) {
           <DeleteVehicleButton
             plate={vehicle.plate}
             vehicleId={vehicle.id}
+            status={vehicle.status}
           />
         </div>
 

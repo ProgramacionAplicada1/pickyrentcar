@@ -10,6 +10,7 @@ import {
   Calendar01Icon,
   Car01Icon,
   DashboardSquare01Icon,
+  Home01Icon,
   Logout01Icon,
   MoneyBag01Icon,
   MoreVerticalIcon,
@@ -195,6 +196,30 @@ export function AppSidebar({
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        {/* Salida al sitio público (landing), abajo y separada de las secciones del panel. */}
+        <SidebarGroup className="mt-auto">
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  tooltip="Página principal"
+                  render={
+                    <Link
+                      href="/"
+                      onClick={() => {
+                        if (isMobile) setOpenMobile(false)
+                      }}
+                    />
+                  }
+                >
+                  <HugeiconsIcon icon={Home01Icon} strokeWidth={2} />
+                  <span>Página principal</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

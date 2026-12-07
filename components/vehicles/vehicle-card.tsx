@@ -17,7 +17,11 @@ import {
 } from "@/components/ui/dropdown-menu"
 
 import { StatusBadge } from "@/components/vehicles/status-badge"
-import { DeleteVehicleDialog } from "@/components/vehicles/delete-vehicle-dialog"
+import {
+  DELETE_VEHICLE_HINT,
+  DeleteVehicleDialog,
+  canDeleteVehicle,
+} from "@/components/vehicles/delete-vehicle-dialog"
 import { HoverImageCarousel } from "@/components/vehicles/hover-image-carousel"
 import { type VehicleRow } from "@/components/vehicles/vehicle-row"
 
@@ -69,8 +73,16 @@ export function VehicleCard({ vehicle }: Props) {
               <DropdownMenuItem
                 variant="destructive"
                 onClick={() => setDialogOpen(true)}
+                disabled={!canDeleteVehicle(vehicle.status)}
               >
-                Eliminar
+                {canDeleteVehicle(vehicle.status) ? (
+                  "Eliminar"
+                ) : (
+                  <span className="flex flex-col">
+                    Eliminar
+                    <span className="text-xs text-muted-foreground">{DELETE_VEHICLE_HINT}</span>
+                  </span>
+                )}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

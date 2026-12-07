@@ -18,7 +18,7 @@ import { listPagos } from "@/services/payments"
 import { getReservationStats, listReservations } from "@/services/reservations"
 
 export const metadata = {
-  title: "Reservas · PickyRentCar",
+  title: "Reservas",
 }
 
 const STAT_TONES: Record<StatKey, StatTone> = {

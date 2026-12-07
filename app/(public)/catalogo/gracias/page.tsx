@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/card"
 
 export const metadata = {
-  title: "Reserva recibida · PickyRentCar",
+  title: "Reserva recibida",
 }
 
 type Props = {
