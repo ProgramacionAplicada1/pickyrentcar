@@ -48,27 +48,26 @@ async function checkReservationPayable(
   };
 }
 
-/** El cliente informa una transferencia con su número de referencia. */
+/** El cliente informa una transferencia con su número de referencia y comprobante. */
 export async function reportTransferPayment(
   reservationId: string,
-  input: { referencia: string; comprobantePath: string | null },
+  input: { referencia: string; comprobantePath: string },
 ): Promise<ReportPaymentResult> {
   const check = await checkReservationPayable(reservationId);
   if (!check.ok) return check;
   if (check.alreadyReported) return { ok: true, alreadyReported: true };
 
-  const referencia = input.referencia.trim();
-  if (referencia.length < 3 || referencia.length > 60) {
-    return {
-      ok: false,
-      error: "Escribe el número de referencia de la transferencia (3 a 60 caracteres).",
-    };
+  const referencia = input.referencia.trim() || undefined;
+  if (referencia && referencia.length > 60) {
+    return { ok: false, error: "La referencia no puede superar los 60 caracteres." };
   }
 
   // El comprobante solo puede estar en la carpeta del propio cliente y reserva.
-  const comprobantePath = input.comprobantePath?.trim() || null;
+  const comprobantePath = input.comprobantePath?.trim();
+  if (!comprobantePath) {
+    return { ok: false, error: "Adjunta el comprobante de la transferencia." };
+  }
   if (
-    comprobantePath &&
     !comprobantePath.startsWith(`${check.userId}/${check.reservationId}/`)
   ) {
     return { ok: false, error: "El comprobante adjunto no es válido." };

@@ -41,7 +41,6 @@ export default function PaymentReportButton({
   const [referencia, setReferencia] = React.useState("");
   const [file, setFile] = React.useState<File | null>(null);
   const [errors, setErrors] = React.useState<{
-    referencia?: string;
     file?: string;
     form?: string;
   }>({});
@@ -66,8 +65,7 @@ export default function PaymentReportButton({
     setFile(selected);
   }
 
-  async function uploadProof(): Promise<string | null> {
-    if (!file) return null;
+  async function uploadProof(file: File): Promise<string> {
     // El API lo guarda en {cliente}/{reserva}/… (bucket privado) y devuelve la ruta.
     const form = new FormData();
     form.append("reservationId", reservationId);
@@ -83,8 +81,8 @@ export default function PaymentReportButton({
     event.preventDefault();
 
     const ref = referencia.trim();
-    if (ref.length < 3) {
-      setErrors({ referencia: "Escribe el número de referencia de la transferencia." });
+    if (!file) {
+      setErrors({ file: "Adjunta el comprobante de la transferencia." });
       return;
     }
 
@@ -92,11 +90,11 @@ export default function PaymentReportButton({
     setErrors({});
 
     try {
-      let comprobantePath: string | null = null;
+      let comprobantePath: string;
       try {
-        comprobantePath = await uploadProof();
+        comprobantePath = await uploadProof(file);
       } catch {
-        setErrors({ file: "No se pudo subir el comprobante. Inténtalo de nuevo o envía sin él." });
+        setErrors({ file: "No se pudo subir el comprobante. Inténtalo de nuevo." });
         return;
       }
 
@@ -138,8 +136,8 @@ export default function PaymentReportButton({
   return (
     <form onSubmit={handleSubmit}>
       <FieldGroup>
-        <Field data-invalid={errors.referencia ? true : undefined}>
-          <FieldLabel htmlFor="transfer-reference">Número de referencia</FieldLabel>
+        <Field>
+          <FieldLabel htmlFor="transfer-reference">Número de referencia (opcional)</FieldLabel>
           <Input
             id="transfer-reference"
             value={referencia}
@@ -147,20 +145,12 @@ export default function PaymentReportButton({
             placeholder="Ej. 000123456789"
             maxLength={60}
             disabled={pending}
-            aria-invalid={errors.referencia ? true : undefined}
-            required
           />
-          {errors.referencia ? (
-            <FieldError>{errors.referencia}</FieldError>
-          ) : (
-            <FieldDescription>
-              Aparece en el comprobante de tu banco.
-            </FieldDescription>
-          )}
+          <FieldDescription>Aparece en el comprobante de tu banco.</FieldDescription>
         </Field>
 
         <Field data-invalid={errors.file ? true : undefined}>
-          <FieldLabel htmlFor="transfer-proof">Comprobante (opcional)</FieldLabel>
+          <FieldLabel htmlFor="transfer-proof">Comprobante</FieldLabel>
           <Input
             id="transfer-proof"
             type="file"
@@ -168,6 +158,7 @@ export default function PaymentReportButton({
             onChange={handleFileChange}
             disabled={pending}
             aria-invalid={errors.file ? true : undefined}
+            required
           />
           {errors.file ? (
             <FieldError>{errors.file}</FieldError>
