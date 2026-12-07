@@ -122,15 +122,17 @@ export async function requestPasswordResetAction(
   }
 }
 
+/** Guarda la contraseña nueva con el código de 6 dígitos que llegó por correo. */
 export async function resetPasswordAction(input: {
-  token: string
+  email: string
+  codigo: string
   nueva: string
 }): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
   try {
     const data = await api<{ mensaje: string }>("/auth/restablecer", {
       method: "POST",
       auth: false,
-      body: input,
+      body: { email: input.email.trim(), codigo: input.codigo.trim(), nueva: input.nueva },
     })
     return { ok: true, message: data.mensaje }
   } catch (error) {

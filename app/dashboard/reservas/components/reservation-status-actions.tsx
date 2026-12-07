@@ -43,7 +43,21 @@ type Props = {
   /** Hay un pago reportado esperando revisión. */
   paymentInReview: boolean;
   paymentDueAt: string | null;
+  /** Día de recogida (AAAA-MM-DD): el vehículo se entrega desde ese día. */
+  startDate: string;
 };
+
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+/** Hoy en República Dominicana como "AAAA-MM-DD". */
+function todayRD() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date());
+}
+
+function formatDay(day: string) {
+  const [y, m, d] = day.slice(0, 10).split("-").map(Number);
+  return `${d} ${MONTHS[m - 1]} ${y}`;
+}
 
 const ADVANCE_COPY: Partial<
   Record<ReservationStatus, { label: string; icon: typeof CheckmarkCircle02Icon }>
@@ -67,6 +81,7 @@ export function ReservationStatusActions({
   status,
   paymentInReview,
   paymentDueAt,
+  startDate,
 }: Props) {
   const router = useRouter();
   const [advancePending, setAdvancePending] = React.useState(false);
@@ -77,6 +92,9 @@ export function ReservationStatusActions({
     : "pendiente";
   const next = nextReservationStatus(safeStatus);
   const advance = ADVANCE_COPY[safeStatus];
+  // El API solo deja entregar desde el día de recogida.
+  const pickupDay = startDate.slice(0, 10);
+  const tooEarly = safeStatus === "confirmada" && pickupDay > todayRD();
 
   async function handleAdvance() {
     setAdvancePending(true);
@@ -138,6 +156,16 @@ export function ReservationStatusActions({
         </Alert>
       ) : null}
 
+      {safeStatus === "confirmada" || safeStatus === "activa" ? (
+        <p className="text-sm text-muted-foreground">
+          {safeStatus === "confirmada"
+            ? tooEarly
+              ? `La recogida es el ${formatDay(pickupDay)}. Al entregar, el vehículo queda En uso y sale del catálogo.`
+              : "Al entregar, el vehículo queda En uso y sale del catálogo."
+            : "Al finalizar, el vehículo vuelve a estar Disponible en el catálogo."}
+        </p>
+      ) : null}
+
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         {safeStatus === "pendiente_pago" && paymentInReview ? (
           <Button
@@ -155,7 +183,7 @@ export function ReservationStatusActions({
             type="button"
             size="lg"
             className="rounded-full"
-            disabled={advancePending || cancelPending}
+            disabled={advancePending || cancelPending || tooEarly}
             onClick={handleAdvance}
           >
             {advancePending ? (
@@ -163,7 +191,7 @@ export function ReservationStatusActions({
             ) : (
               <HugeiconsIcon icon={advance.icon} strokeWidth={1.75} data-icon="inline-start" />
             )}
-            {advance.label}
+            {tooEarly ? `Entregar desde el ${formatDay(pickupDay)}` : advance.label}
           </Button>
         ) : null}
 
