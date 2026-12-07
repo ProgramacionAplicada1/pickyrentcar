@@ -22,6 +22,8 @@ export type ApiVehicle = {
   createdAt?: string
   updatedAt?: string
   esFavorito?: boolean
+  /** Empresa del dueño (solo en el catálogo público). */
+  empresa?: string | null
 }
 
 export type ApiPago = {
@@ -86,6 +88,7 @@ export function mapVehicle(v: ApiVehicle) {
     daily_price: Number(v.dailyPrice ?? 0),
     notes: v.notes ?? null,
     image_urls: Array.isArray(v.imageUrls) ? v.imageUrls : [],
+    empresa: v.empresa ?? null,
     created_at: v.createdAt ?? "",
     updated_at: v.updatedAt ?? "",
   }

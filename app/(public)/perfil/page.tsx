@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import {
+  FiBriefcase,
   FiCalendar,
   FiHeart,
   FiMail,
@@ -21,6 +22,7 @@ import { ChangePasswordForm } from "@/components/change-password-form"
 import { getCurrentUser } from "@/services/auth"
 import { getClientProfile } from "@/services/profile"
 import { getFavoriteVehicleIds } from "@/services/favorites"
+import { getMyAdminRequest, type AdminRequest } from "@/services/admin-requests"
 
 export const metadata: Metadata = {
   title: "Mi perfil",
@@ -41,12 +43,13 @@ export default async function ProfilePage() {
 
   if (!user) redirect("/login?next=/perfil")
   if (user.role !== "cliente") {
-    redirect(user.role === "admin" ? "/dashboard/configuracion" : "/superadmin")
+    redirect(user.role === "admin" ? "/dashboard/configuracion" : "/superadmin/perfil")
   }
 
-  const [profile, favoriteIds] = await Promise.all([
+  const [profile, favoriteIds, adminRequest] = await Promise.all([
     getClientProfile(user.id),
     getFavoriteVehicleIds(),
+    getMyAdminRequest(),
   ])
   if (!profile) redirect("/catalogo")
 
@@ -136,49 +139,60 @@ export default async function ProfilePage() {
               </CardContent>
             </Card>
 
-            <Card className="border-primary/20 bg-primary/[0.03]">
-              <CardContent className="p-5">
-                <div className="flex items-start gap-3">
-                  <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-background text-primary">
-                    <FiHeart />
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold">Tus vehículos favoritos</p>
-                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                      Tienes {favoriteIds.length} {favoriteIds.length === 1 ? "vehículo guardado" : "vehículos guardados"}. Compáralos y reserva cuando estés listo.
-                    </p>
-                    <Button
-                      variant="link"
-                      className="mt-2 h-auto p-0"
-                      nativeButton={false}
-                      render={<Link href="/favoritos" />}
-                    >
-                      Ver favoritos →
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-5">
-                <p className="text-sm font-semibold">Tus reservas en un solo lugar</p>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                  Consulta estados, fechas, vehículos y detalles de tus alquileres desde Mis reservas.
-                </p>
-                <Button
-                  variant="link"
-                  className="mt-2 h-auto p-0"
-                  nativeButton={false}
-                  render={<Link href="/mis-reservas" />}
-                >
-                  Ir a mis reservas →
-                </Button>
-              </CardContent>
-            </Card>
+            <AffiliateCard request={adminRequest} />
           </div>
         </div>
       </div>
     </section>
+  )
+}
+
+/** Invitación a publicar vehículos: envía la solicitud para ser administrador. */
+function AffiliateCard({ request }: { request: AdminRequest | null }) {
+  const estado = request?.estado
+  const copy =
+    estado === "pendiente"
+      ? {
+          title: "Solicitud en revisión",
+          text: `Recibimos la solicitud de ${request?.nombreNegocio}. Te avisaremos cuando el equipo la revise.`,
+          action: "Ver mi solicitud",
+        }
+      : estado === "rechazada"
+        ? {
+            title: "Tu solicitud fue rechazada",
+            text: request?.motivoRechazo
+              ? `Motivo: ${request.motivoRechazo}. Puedes corregirla y enviarla de nuevo.`
+              : "Puedes corregirla y enviarla de nuevo.",
+            action: "Enviar otra solicitud",
+          }
+        : {
+            title: "¿Tienes vehículos para rentar?",
+            text: "Afíliate como administrador para publicar tu flota y recibir reservas en PickyRentCar.",
+            action: "Solicitar ser administrador",
+          }
+
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+            <FiBriefcase />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">{copy.title}</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{copy.text}</p>
+            <Button
+              size="sm"
+              variant={estado === "pendiente" ? "outline" : "default"}
+              className="mt-3"
+              nativeButton={false}
+              render={<Link href="/solicitar-admin" />}
+            >
+              {copy.action}
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   )
 }

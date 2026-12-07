@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
-import { redirect } from "next/navigation"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { UserMultipleIcon } from "@hugeicons/core-free-icons"
 
+import { PageContainer, PageHeader } from "@/components/page-header"
 import { RequestActions } from "@/components/superadmin/request-actions"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -26,9 +26,8 @@ import {
   type AdminRequestStatus,
   type AdminRequestWithUser,
 } from "@/services/admin-requests"
-import { getCurrentUser } from "@/services/auth"
 
-export const metadata: Metadata = { title: "Solicitudes · PickyRentCar" }
+export const metadata: Metadata = { title: "Solicitudes" }
 
 const TABS: { value: AdminRequestStatus; label: string }[] = [
   { value: "pendiente", label: "Pendientes" },
@@ -117,40 +116,31 @@ function RequestsTable({
   )
 }
 
+// El acceso (solo superadmin) lo controla app/superadmin/layout.tsx.
 export default async function SuperadminPage() {
-  const user = await getCurrentUser()
-  if (!user) redirect("/login")
-  if (user.role !== "superadmin") redirect(user.role === "admin" ? "/dashboard" : "/catalogo")
-
   const lists = await Promise.all(TABS.map((t) => listAdminRequests(t.value)))
 
   return (
-    <section className="flex-1 bg-muted/20 py-8 sm:py-12">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 sm:px-6">
-        <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium text-primary">Super administrador</p>
-          <h1 className="text-3xl font-bold tracking-tight">Solicitudes para publicar flota</h1>
-          <p className="text-sm text-muted-foreground sm:text-base">
-            Aprueba a los clientes que quieren ser administradores o rechaza la
-            solicitud con un motivo.
-          </p>
-        </div>
+    <PageContainer>
+      <PageHeader
+        title="Solicitudes para publicar flota"
+        description="Aprueba a los clientes que quieren ser administradores o rechaza la solicitud con un motivo."
+      />
 
-        <Tabs defaultValue="pendiente">
-          <TabsList>
-            {TABS.map((t, i) => (
-              <TabsTrigger key={t.value} value={t.value}>
-                {t.label} ({lists[i].length})
-              </TabsTrigger>
-            ))}
-          </TabsList>
+      <Tabs defaultValue="pendiente">
+        <TabsList>
           {TABS.map((t, i) => (
-            <TabsContent key={t.value} value={t.value}>
-              <RequestsTable requests={lists[i]} estado={t.value} />
-            </TabsContent>
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label} ({lists[i].length})
+            </TabsTrigger>
           ))}
-        </Tabs>
-      </div>
-    </section>
+        </TabsList>
+        {TABS.map((t, i) => (
+          <TabsContent key={t.value} value={t.value}>
+            <RequestsTable requests={lists[i]} estado={t.value} />
+          </TabsContent>
+        ))}
+      </Tabs>
+    </PageContainer>
   )
 }

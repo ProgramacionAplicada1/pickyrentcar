@@ -45,20 +45,24 @@ export type BankDetailsValues = {
   tipo_cuenta: string
   numero_cuenta: string
   titular_cuenta: string
+  /** Nombre de la empresa del admin (sale en el catálogo). */
+  nombre_empresa: string
 }
 
-/** Datos bancarios del admin con sesión (vacíos si no tiene). */
+/** Datos del negocio del admin con sesión: empresa y cuenta (vacíos si no tiene). */
 export async function getBankDetails(): Promise<BankDetailsValues> {
   const data = await apiOrNull<{
     banco: string | null
     tipoCuenta: string | null
     numeroCuenta: string | null
     titularCuenta: string | null
+    nombreEmpresa?: string | null
   }>("/cuenta/banco")
   return {
     banco: data?.banco ?? "",
     tipo_cuenta: data?.tipoCuenta ?? "",
     numero_cuenta: data?.numeroCuenta ?? "",
     titular_cuenta: data?.titularCuenta ?? "",
+    nombre_empresa: data?.nombreEmpresa ?? "",
   }
 }

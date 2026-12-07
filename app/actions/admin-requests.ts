@@ -51,3 +51,20 @@ export async function rejectAdminRequestAction(id: string, motivo: string): Prom
   revalidatePath("/superadmin")
   return { ok: true }
 }
+
+/** El superadmin da o quita el rol de administrador a un usuario. */
+export async function changeUserRoleAction(
+  id: string,
+  rol: "admin" | "cliente",
+): Promise<{ ok: true; vehiculosEnMantenimiento: number } | { ok: false; error: string }> {
+  try {
+    const data = await api<{ vehiculosEnMantenimiento?: number }>(
+      `/superadmin/usuarios/${encodeURIComponent(id)}/rol`,
+      { method: "PUT", body: { rol } },
+    )
+    revalidatePath("/superadmin", "layout")
+    return { ok: true, vehiculosEnMantenimiento: data?.vehiculosEnMantenimiento ?? 0 }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, "No se pudo cambiar el rol.") }
+  }
+}

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { BankDetailsForm } from "@/components/bank-details-form"
 import { ChangePasswordForm } from "@/components/change-password-form"
 import { ClientProfileForm } from "@/components/client-profile-form"
+import { CompanyNameForm } from "@/components/company-name-form"
 import { PageContainer, PageHeader } from "@/components/page-header"
 import {
   Card,
@@ -29,7 +30,7 @@ export default async function ConfiguracionPage() {
     <PageContainer className="mx-auto w-full max-w-4xl">
       <PageHeader
         title="Configuración"
-        description="Tu perfil, datos bancarios y credenciales de acceso."
+        description="Tu perfil, tu empresa, datos bancarios y credenciales de acceso."
       />
 
       <Card>
@@ -47,6 +48,18 @@ export default async function ConfiguracionPage() {
             initialPhone={profile?.phone ?? ""}
             initialAvatarUrl={profile?.avatarUrl ?? null}
           />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Tu empresa</CardTitle>
+          <CardDescription>
+            Aparece en el catálogo junto a cada uno de tus vehículos.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CompanyNameForm initial={bankDetails.nombre_empresa} />
         </CardContent>
       </Card>
 
