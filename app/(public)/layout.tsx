@@ -9,7 +9,7 @@ import { PublicUserMenu } from "@/components/public-user-menu"
 import { getCurrentUser, homeForRole } from "@/services/auth"
 
 export const metadata = {
-  title: "Catálogo · PickyRentCar",
+  title: "Catálogo",
   description: "Reserva vehículos disponibles para tu próxima aventura.",
 }
 
@@ -108,7 +108,10 @@ export default async function PublicLayout({
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/65">
             <Link href="/catalogo" className="hover:text-white">Vehículos</Link>
-            <Link href="/mis-reservas" className="hover:text-white">Mis reservas</Link>
+            {/* Admin y superadmin no tienen reservas propias. */}
+            {!isAdmin && (
+              <Link href="/mis-reservas" className="hover:text-white">Mis reservas</Link>
+            )}
             <a href="mailto:pickyrentcar2026@gmail.com" className="hover:text-white">Contacto</a>
           </div>
         </div>
