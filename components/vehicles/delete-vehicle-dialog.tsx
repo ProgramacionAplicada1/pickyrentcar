@@ -14,14 +14,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Spinner } from "@/components/ui/spinner"
 
 import { deleteVehicle } from "@/app/dashboard/vehicles/actions"
+
+/** Solo se elimina un vehículo en mantenimiento (el API también lo exige). */
+export const canDeleteVehicle = (status: string) => status === "maintenance"
+
+export const DELETE_VEHICLE_HINT = "Ponlo en mantenimiento para eliminarlo."
 
 type Props = {
   plate: string
   vehicleId: string
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Se llama después de eliminarlo (p. ej. para salir de su página). */
+  onDeleted?: () => void
 }
 
 export function DeleteVehicleDialog({
@@ -29,6 +37,7 @@ export function DeleteVehicleDialog({
   vehicleId,
   open,
   onOpenChange,
+  onDeleted,
 }: Props) {
   const router = useRouter()
   const [isPending, setIsPending] = React.useState(false)
@@ -41,22 +50,30 @@ export function DeleteVehicleDialog({
     setIsPending(false)
     if (result.ok) {
       onOpenChange(false)
-      if (result.message) toast.info(result.message)
-      router.refresh()
+      if (result.message) toast.success(result.message)
+      if (onDeleted) onDeleted()
+      else router.refresh()
     } else {
       setError(result.error ?? "No se pudo eliminar el vehículo.")
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setError(null)
+        onOpenChange(next)
+      }}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Eliminar vehículo</DialogTitle>
           <DialogDescription>
-            ¿Estás seguro de eliminar el vehículo con placa{" "}
-            <span className="font-semibold text-foreground">{plate}</span>? Esta
-            acción no se puede deshacer.
+            El vehículo con placa{" "}
+            <span className="font-semibold text-foreground">{plate}</span>{" "}
+            desaparecerá del panel y del catálogo. Si tuvo reservas, su
+            historial y sus pagos se conservan.
           </DialogDescription>
         </DialogHeader>
         {error && (
@@ -73,6 +90,7 @@ export function DeleteVehicleDialog({
             onClick={handleDelete}
             disabled={isPending}
           >
+            {isPending && <Spinner data-icon="inline-start" />}
             {isPending ? "Eliminando…" : "Eliminar"}
           </Button>
         </DialogFooter>

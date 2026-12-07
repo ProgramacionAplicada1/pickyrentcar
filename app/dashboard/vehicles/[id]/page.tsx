@@ -193,6 +193,7 @@ export default async function VehicleDetailPage({ params }: Props) {
           <DeleteVehicleButton
             plate={vehicle.plate}
             vehicleId={vehicle.id}
+            status={vehicle.status}
           />
         </div>
 

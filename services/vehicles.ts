@@ -250,8 +250,9 @@ export async function updateVehicle(
 }
 
 /**
- * Elimina el vehículo. Si tiene reservas, el API no lo borra: lo pone en
- * mantenimiento (sale del catálogo) y conserva el historial.
+ * Elimina el vehículo. Debe estar en mantenimiento y sin renta ni reservas por
+ * venir. Si tiene historial de reservas el API lo marca como eliminado (soft
+ * delete) y conserva sus reservas; si no, lo borra de verdad.
  */
 export async function deleteVehicle(
   id: string,
@@ -259,22 +260,22 @@ export async function deleteVehicle(
   const current = await getVehicleById(id)
   if (!current) return { ok: false, error: "El vehículo no existe o fue eliminado." }
 
-  let result: { desactivado: boolean; mensaje: string }
+  let result: { conservado: boolean; mensaje: string }
   try {
     result = await api(`/vehiculos/${encodeURIComponent(id)}`, { method: "DELETE" })
-  } catch {
+  } catch (error) {
+    // 409: no está en mantenimiento, está rentado o tiene reservas por venir.
+    if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+      return { ok: false, error: error.message }
+    }
     return { ok: false, error: "No se pudo eliminar el vehículo." }
   }
 
-  if (!result.desactivado) await removeImages(current.image_urls)
+  // Con historial de reservas se conserva (soft delete) junto con sus fotos.
+  if (!result.conservado) await removeImages(current.image_urls)
 
   revalidatePath("/dashboard")
   revalidatePath("/dashboard/vehicles")
   revalidatePath(`/dashboard/vehicles/${id}`)
-  return {
-    ok: true,
-    message: result.desactivado
-      ? "Tiene reservas, así que se puso en mantenimiento en lugar de eliminarlo."
-      : undefined,
-  }
+  return { ok: true, message: result.mensaje }
 }
