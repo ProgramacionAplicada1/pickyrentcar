@@ -29,7 +29,7 @@ import {
 } from "@/lib/vehicles/reservation-status"
 
 export const metadata: Metadata = {
-  title: "Detalle de reserva · PickyRentCar",
+  title: "Detalle de reserva",
 }
 
 type Props = {

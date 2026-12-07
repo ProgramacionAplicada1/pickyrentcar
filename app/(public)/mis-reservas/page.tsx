@@ -18,7 +18,7 @@ import { getCurrentUser, homeForRole } from "@/services/auth"
 import { listMyReservations } from "@/services/my-reservations"
 
 export const metadata: Metadata = {
-  title: "Mis reservas · PickyRentCar",
+  title: "Mis reservas",
   description: "Consulta el estado y los detalles de tus reservas.",
 }
 

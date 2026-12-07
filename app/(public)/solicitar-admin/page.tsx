@@ -16,7 +16,7 @@ import { getMyAdminRequest } from "@/services/admin-requests"
 import { getCurrentUser, homeForRole } from "@/services/auth"
 
 export const metadata: Metadata = {
-  title: "Publica tu flota · PickyRentCar",
+  title: "Publica tu flota",
 }
 
 function formatDate(value: string) {

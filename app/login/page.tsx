@@ -8,7 +8,7 @@ import { BackButton } from "@/components/ui/back-button"
 import { getCurrentUser, homeForRole } from "@/services/auth"
 
 export const metadata: Metadata = {
-  title: "Iniciar sesión · PickyRentCar",
+  title: "Iniciar sesión",
   description: "Inicia sesión en tu cuenta de PickyRentCar.",
 }
 

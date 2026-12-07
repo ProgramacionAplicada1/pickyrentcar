@@ -35,7 +35,7 @@ import {
 import { getFavoriteVehicleIds } from "@/services/favorites"
 
 export const metadata = {
-  title: "Detalle del vehículo · PickyRentCar",
+  title: "Detalle del vehículo",
 }
 
 type Props = {

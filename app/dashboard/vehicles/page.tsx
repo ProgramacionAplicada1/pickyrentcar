@@ -10,7 +10,7 @@ import { ViewToggle, type VehicleView } from "@/components/vehicles/view-toggle"
 import { listVehicles } from "@/services/vehicles"
 
 export const metadata = {
-  title: "Vehículos · PickyRentCar",
+  title: "Vehículos",
 }
 
 type Props = {

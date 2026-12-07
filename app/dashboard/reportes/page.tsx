@@ -1,6 +1,6 @@
 import ReportesVista from "@/components/reportes/report-view"
 
-export const metadata = { title: "Reportes · PickyRentCar" }
+export const metadata = { title: "Reportes" }
 
 type Props = { searchParams: Promise<{ anio?: string }> }
 

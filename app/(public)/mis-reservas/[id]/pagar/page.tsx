@@ -21,7 +21,7 @@ import { formatCurrency } from "@/lib/utils/formatCurrency"
 import { getCurrentUser, homeForRole } from "@/services/auth"
 import { getMyReservationById } from "@/services/my-reservations"
 
-export const metadata: Metadata = { title: "Pagar reserva · PickyRentCar" }
+export const metadata: Metadata = { title: "Pagar reserva" }
 
 type Props = { params: Promise<{ id: string }> }
 

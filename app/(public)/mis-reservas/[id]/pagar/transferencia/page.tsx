@@ -18,7 +18,7 @@ import { getCurrentUser, homeForRole } from "@/services/auth"
 import { getMyReservationById } from "@/services/my-reservations"
 import { getPaymentDetails } from "@/services/payments"
 
-export const metadata: Metadata = { title: "Transferencia bancaria · PickyRentCar" }
+export const metadata: Metadata = { title: "Transferencia bancaria" }
 
 type Props = { params: Promise<{ id: string }> }
 

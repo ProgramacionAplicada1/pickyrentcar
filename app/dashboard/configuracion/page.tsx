@@ -15,7 +15,7 @@ import {
 import { getCurrentUser } from "@/services/auth"
 import { getBankDetails, getClientProfile } from "@/services/profile"
 
-export const metadata = { title: "Configuración · PickyRentCar" }
+export const metadata = { title: "Configuración" }
 
 export default async function ConfiguracionPage() {
   const user = await getCurrentUser()

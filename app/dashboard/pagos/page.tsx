@@ -31,7 +31,7 @@ import {
 
 import { PaymentRowActions, type PagoListItem } from "./payment-modal";
 
-export const metadata = { title: "Pagos · PickyRentCar" };
+export const metadata = { title: "Pagos" };
 
 const ESTADO_LABEL: Record<PagoEstado, string> = {
   pendiente: "Pendiente",

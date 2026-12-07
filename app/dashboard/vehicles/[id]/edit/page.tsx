@@ -8,7 +8,7 @@ import type { VehicleFormData } from "@/app/dashboard/vehicles/validations"
 import { getVehicleById } from "@/services/vehicles"
 
 export const metadata = {
-  title: "Editar vehículo · PickyRentCar",
+  title: "Editar vehículo",
 }
 
 type Props = {
