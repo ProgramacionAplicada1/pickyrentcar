@@ -192,3 +192,48 @@
     padding-right: env(safe-area-inset-right);
   }
 }
+
+/*
+ * Impresión / PDF de reportes. Se aplica con @media print y también con
+ * html[data-printing] (lo pone PrintButton justo antes de imprimir) para que
+ * los gráficos se redimensionen al ancho de la hoja antes de abrir el diálogo.
+ */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+  html {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+
+@media print {
+  [data-slot="sidebar"],
+  .print-hide {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  [data-slot="sidebar-inset"] {
+    background: var(--background) !important;
+  }
+  [data-slot="card"] {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
+}
+
+:root[data-printing] [data-slot="sidebar"],
+:root[data-printing] .print-hide {
+  display: none !important;
+}
+:root[data-printing] .print-only {
+  display: block !important;
+}

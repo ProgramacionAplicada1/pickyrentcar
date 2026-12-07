@@ -5,12 +5,10 @@ import { DateRangeFields } from "@/components/public/date-range-field"
 import { Card, CardContent } from "@/components/ui/card"
 import { FieldGroup } from "@/components/ui/field"
 import Link from "next/link"
-import { redirect } from "next/navigation"
 import { ScrollToSection } from "@/components/ui/scroll-to-section"
 import {
   FiArrowRight,
   FiCheck,
-  FiChevronRight,
   FiClock,
   FiInstagram,
   FiMail,
@@ -23,23 +21,27 @@ import { FaWhatsapp } from "react-icons/fa"
 
 import { Button } from "@/components/ui/button"
 import { PublicUserMenu } from "@/components/public-user-menu"
-import { formatCurrency } from "@/lib/utils/formatCurrency"
 import { getCurrentUser, homeForRole } from "@/services/auth"
 import { listPublicVehicles } from "@/services/catalog"
+import { FeaturedVehiclesCarousel } from "@/components/public/featured-vehicles-carousel"
 
-export default async function LandingPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ code?: string }>
-}) {
-  const params = await searchParams
-  if (params.code) redirect(`/auth/callback?code=${encodeURIComponent(params.code)}`)
+/** Copia en orden aleatorio (Fisher-Yates). */
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items]
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[copy[i], copy[j]] = [copy[j], copy[i]]
+  }
+  return copy
+}
 
+export default async function LandingPage() {
   const [user, vehicles] = await Promise.all([
     getCurrentUser(),
     listPublicVehicles(),
   ])
-  const featured = vehicles.filter((vehicle) => vehicle.status === "available").slice(0, 3)
+  // Todos los disponibles, en orden distinto en cada visita: el carrusel los rota.
+  const featured = shuffle(vehicles.filter((vehicle) => vehicle.status === "available")).slice(0, 12)
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -53,8 +55,8 @@ export default async function LandingPage({
           </Link>
 
           <nav className="hidden items-center gap-7 text-sm font-medium text-white/85 lg:flex">
-            <ScrollToSection href="#ventajas" className="transition hover:text-white">Beneficios</ScrollToSection>
             <Link href="/catalogo" className="transition hover:text-white">Vehículos</Link>
+            <ScrollToSection href="#ventajas" className="transition hover:text-white">Beneficios</ScrollToSection>
             <ScrollToSection href="#como-funciona" className="transition hover:text-white">Cómo funciona</ScrollToSection>
             <ScrollToSection href="#contacto" className="transition hover:text-white">Contacto</ScrollToSection>
           </nav>
@@ -152,27 +154,17 @@ export default async function LandingPage({
             </div>
 
             {featured.length > 0 ? (
-              <div className="mt-10 grid gap-6 md:grid-cols-3">
-                {featured.map((vehicle) => {
-                  const cover = vehicle.image_urls[0]
-                  return (
-                    <Link key={vehicle.id} href={`/catalogo/${vehicle.id}`} className="group overflow-hidden rounded-3xl border bg-card shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl">
-                      <div className="relative aspect-[4/3] overflow-hidden bg-muted">
-                        {cover ? <Image src={cover} alt={`${vehicle.brand} ${vehicle.model}`} fill sizes="(min-width: 768px) 33vw, 100vw" className="object-cover transition duration-500 group-hover:scale-105" /> : <Image src="/corolla.png" alt="Vehículo" fill sizes="(min-width: 768px) 33vw, 100vw" className="object-cover" />}
-                        <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-emerald-700 shadow-sm">Disponible</span>
-                      </div>
-                      <div className="p-5">
-                        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{vehicle.category} · {vehicle.year}</p>
-                        <h3 className="mt-2 text-xl font-bold">{vehicle.brand} {vehicle.model}</h3>
-                        <div className="mt-5 flex items-end justify-between border-t pt-4">
-                          <div><span className="text-xs text-muted-foreground">Desde</span><p className="text-xl font-bold">{formatCurrency(Number(vehicle.daily_price))}<span className="text-xs font-normal text-muted-foreground"> / día</span></p></div>
-                          <span className="flex size-10 items-center justify-center rounded-full bg-slate-950 text-white transition group-hover:translate-x-1"><FiChevronRight /></span>
-                        </div>
-                      </div>
-                    </Link>
-                  )
-                })}
-              </div>
+              <FeaturedVehiclesCarousel
+                vehicles={featured.map((vehicle) => ({
+                  id: vehicle.id,
+                  brand: vehicle.brand,
+                  model: vehicle.model,
+                  category: vehicle.category,
+                  year: vehicle.year,
+                  daily_price: Number(vehicle.daily_price),
+                  cover: vehicle.image_urls[0] ?? null,
+                }))}
+              />
             ) : (
               <div className="mt-10 rounded-3xl border bg-muted/30 p-10 text-center text-muted-foreground">Pronto mostraremos aquí nuestros vehículos destacados.</div>
             )}

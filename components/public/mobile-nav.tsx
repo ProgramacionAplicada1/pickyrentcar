@@ -2,10 +2,12 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Menu01Icon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import {
   Sheet,
   SheetClose,
@@ -45,6 +47,10 @@ export function MobileNav({
   email,
 }: Props) {
   const [open, setOpen] = React.useState(false)
+  const pathname = usePathname()
+  // Solo las rutas (no las secciones del landing con #) se marcan como actuales.
+  const isCurrent = (href: string) =>
+    !href.includes("#") && (pathname === href || pathname.startsWith(`${href}/`))
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -82,7 +88,11 @@ export function MobileNav({
               render={
                 <Link
                   href={link.href}
-                  className="flex min-h-[44px] items-center rounded-xl px-4 text-base font-medium text-foreground transition-colors hover:bg-muted active:bg-muted/80"
+                  aria-current={isCurrent(link.href) ? "page" : undefined}
+                  className={cn(
+                    "flex min-h-[44px] items-center rounded-xl px-4 text-base font-medium text-foreground transition-colors hover:bg-muted active:bg-muted/80",
+                    isCurrent(link.href) && "bg-tone-sky/10 font-semibold text-tone-sky",
+                  )}
                   onClick={() => setOpen(false)}
                 >
                   {link.label}

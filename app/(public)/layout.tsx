@@ -2,6 +2,7 @@ import Link from "next/link"
 import Image from "next/image"
 
 import { Button } from "@/components/ui/button"
+import { CatalogNavLink } from "@/components/public/catalog-nav-link"
 import { MobileNav } from "@/components/public/mobile-nav"
 import { ScrollToSection } from "@/components/ui/scroll-to-section"
 import { PublicUserMenu } from "@/components/public-user-menu"
@@ -45,12 +46,7 @@ export default async function PublicLayout({
             </span>
           </Link>
           <nav className="hidden items-center gap-7 text-sm font-medium lg:flex">
-            <Link
-              href="/catalogo"
-              className="text-muted-foreground transition-colors hover:text-primary"
-            >
-              Vehículos
-            </Link>
+            <CatalogNavLink />
             <ScrollToSection href="/#ventajas" className="text-muted-foreground transition-colors hover:text-primary">Beneficios</ScrollToSection>
             <ScrollToSection href="/#como-funciona" className="text-muted-foreground transition-colors hover:text-primary">Cómo funciona</ScrollToSection>
             <ScrollToSection href="/#contacto" className="text-muted-foreground transition-colors hover:text-primary">Contacto</ScrollToSection>

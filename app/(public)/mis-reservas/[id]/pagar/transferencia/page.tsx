@@ -64,7 +64,7 @@ export default async function TransferPaymentPage({ params }: Props) {
         </h1>
         <p className="text-sm leading-6 text-muted-foreground sm:text-base">
           Transfiere el monto exacto a la cuenta del propietario del vehículo y
-          luego infórmanos el número de referencia.
+          luego adjunta el comprobante.
         </p>
       </div>
 
