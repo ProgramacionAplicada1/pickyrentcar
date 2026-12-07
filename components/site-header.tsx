@@ -22,6 +22,14 @@ const SECTION_TITLES: Record<string, string> = {
   clientes: "Clientes",
   reportes: "Reportes",
   configuracion: "Configuración",
+  usuarios: "Usuarios",
+  perfil: "Mi perfil",
+}
+
+/** Primera miga de cada panel: /dashboard o /superadmin. */
+const ROOTS: Record<string, { label: string; href: string }> = {
+  dashboard: { label: "Dashboard", href: "/dashboard" },
+  superadmin: { label: "Solicitudes", href: "/superadmin" },
 }
 
 const SUBPAGE_TITLES: Record<string, string> = {
@@ -31,22 +39,21 @@ const SUBPAGE_TITLES: Record<string, string> = {
 
 /** Migas: Dashboard › Sección › (Detalle | Crear | Editar). */
 function useBreadcrumbs(pathname: string) {
-  const parts = pathname.split("/").filter(Boolean).slice(1) // sin "dashboard"
-  const crumbs: { label: string; href: string }[] = [
-    { label: "Dashboard", href: "/dashboard" },
-  ]
+  const [rootKey, ...parts] = pathname.split("/").filter(Boolean)
+  const root = ROOTS[rootKey] ?? ROOTS.dashboard
+  const crumbs: { label: string; href: string }[] = [root]
 
   const [section, sub, extra] = parts
   if (section) {
     crumbs.push({
       label: SECTION_TITLES[section] ?? section,
-      href: `/dashboard/${section}`,
+      href: `${root.href}/${section}`,
     })
   }
   if (sub) {
     crumbs.push({
       label: SUBPAGE_TITLES[sub] ?? "Detalle",
-      href: `/dashboard/${section}/${sub}`,
+      href: `${root.href}/${section}/${sub}`,
     })
   }
   if (extra) {

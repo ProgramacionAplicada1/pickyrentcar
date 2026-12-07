@@ -29,3 +29,20 @@ export async function listAdminRequests(
 ): Promise<AdminRequestWithUser[]> {
   return (await apiOrNull<AdminRequestWithUser[]>(`/superadmin/solicitudes?estado=${estado}`)) ?? []
 }
+
+export type SystemUserRole = "cliente" | "admin" | "superadmin"
+
+export type SystemUser = {
+  id: string
+  nombre: string
+  email: string
+  telefono: string | null
+  rol: SystemUserRole
+  createdAt: string
+  _count: { vehiculos: number }
+}
+
+/** Usuarios del sistema, los más recientes primero (solo superadmin; el API devuelve hasta 100). */
+export async function listSystemUsers(): Promise<SystemUser[]> {
+  return (await apiOrNull<SystemUser[]>("/superadmin/usuarios")) ?? []
+}

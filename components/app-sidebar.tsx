@@ -14,6 +14,8 @@ import {
   MoneyBag01Icon,
   MoreVerticalIcon,
   Settings01Icon,
+  UserAccountIcon,
+  UserCheck01Icon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 
@@ -61,14 +63,45 @@ type NavItem = {
   exact?: boolean
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { title: "Dashboard", href: "/dashboard", icon: DashboardSquare01Icon, exact: true },
-  { title: "Vehículos", href: "/dashboard/vehicles", icon: Car01Icon },
-  { title: "Reservas", href: "/dashboard/reservas", icon: Calendar01Icon },
-  { title: "Pagos", href: "/dashboard/pagos", icon: MoneyBag01Icon },
-  { title: "Clientes", href: "/dashboard/clientes", icon: UserGroupIcon },
-  { title: "Reportes", href: "/dashboard/reportes", icon: BarChartIcon },
-]
+export type PanelVariant = "admin" | "superadmin"
+
+/** Lo que cambia entre el panel del administrador y el del superadmin. */
+const PANELS: Record<
+  PanelVariant,
+  {
+    home: string
+    subtitle: string
+    roleLabel: string
+    settings: { href: string; label: string }
+    items: NavItem[]
+  }
+> = {
+  admin: {
+    home: "/dashboard",
+    subtitle: "Panel administrativo",
+    roleLabel: "Administrador",
+    settings: { href: "/dashboard/configuracion", label: "Configuración" },
+    items: [
+      { title: "Dashboard", href: "/dashboard", icon: DashboardSquare01Icon, exact: true },
+      { title: "Vehículos", href: "/dashboard/vehicles", icon: Car01Icon },
+      { title: "Reservas", href: "/dashboard/reservas", icon: Calendar01Icon },
+      { title: "Pagos", href: "/dashboard/pagos", icon: MoneyBag01Icon },
+      { title: "Clientes", href: "/dashboard/clientes", icon: UserGroupIcon },
+      { title: "Reportes", href: "/dashboard/reportes", icon: BarChartIcon },
+    ],
+  },
+  superadmin: {
+    home: "/superadmin",
+    subtitle: "Super administrador",
+    roleLabel: "Super administrador",
+    settings: { href: "/superadmin/perfil", label: "Mi perfil" },
+    items: [
+      { title: "Solicitudes", href: "/superadmin", icon: UserCheck01Icon, exact: true },
+      { title: "Usuarios", href: "/superadmin/usuarios", icon: UserGroupIcon },
+      { title: "Mi perfil", href: "/superadmin/perfil", icon: UserAccountIcon },
+    ],
+  },
+}
 
 export type SidebarUser = {
   name: string
@@ -89,8 +122,13 @@ function initialsOf(name: string) {
 
 export function AppSidebar({
   user,
+  variant = "admin",
   ...props
-}: React.ComponentProps<typeof Sidebar> & { user: SidebarUser }) {
+}: Omit<React.ComponentProps<typeof Sidebar>, "variant"> & {
+  user: SidebarUser
+  variant?: PanelVariant
+}) {
+  const panel = PANELS[variant]
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
 
@@ -107,7 +145,7 @@ export function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton
               size="lg"
-              render={<Link href="/dashboard" />}
+              render={<Link href={panel.home} />}
               tooltip="PickyRentCar"
             >
               {/* Logo sin recuadro; se reduce al plegar el sidebar a íconos. */}
@@ -122,7 +160,7 @@ export function AppSidebar({
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate text-base font-semibold">PickyRentCar</span>
                 <span className="truncate text-xs text-sidebar-foreground/60">
-                  Panel administrativo
+                  {panel.subtitle}
                 </span>
               </div>
             </SidebarMenuButton>
@@ -137,7 +175,7 @@ export function AppSidebar({
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {NAV_ITEMS.map((item) => (
+              {panel.items.map((item) => (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton
                     isActive={isActive(item)}
@@ -163,14 +201,22 @@ export function AppSidebar({
       </SidebarContent>
 
       <SidebarFooter>
-        <NavUser user={user} />
+        <NavUser user={user} roleLabel={panel.roleLabel} settings={panel.settings} />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   )
 }
 
-function NavUser({ user }: { user: SidebarUser }) {
+function NavUser({
+  user,
+  roleLabel,
+  settings,
+}: {
+  user: SidebarUser
+  roleLabel: string
+  settings: { href: string; label: string }
+}) {
   const router = useRouter()
   const { isMobile } = useSidebar()
   const [logoutOpen, setLogoutOpen] = React.useState(false)
@@ -226,17 +272,15 @@ function NavUser({ user }: { user: SidebarUser }) {
                     <span className="truncate font-medium text-foreground">
                       {user.name}
                     </span>
-                    <span className="truncate text-xs">Administrador</span>
+                    <span className="truncate text-xs">{roleLabel}</span>
                   </div>
                 </DropdownMenuLabel>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
-                <DropdownMenuItem
-                  render={<Link href="/dashboard/configuracion" />}
-                >
+                <DropdownMenuItem render={<Link href={settings.href} />}>
                   <HugeiconsIcon icon={Settings01Icon} strokeWidth={2} />
-                  Configuración
+                  {settings.label}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
