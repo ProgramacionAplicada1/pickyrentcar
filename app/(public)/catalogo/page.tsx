@@ -345,7 +345,7 @@ export default async function CatalogoPage({ searchParams }: Props) {
                 vehicle={vehicle}
                 userId={isClient ? currentUser?.id : null}
                 initialFavorite={favoriteSet.has(vehicle.id)}
-                showFavorite={currentUser?.role !== "admin"}
+                showFavorite={!currentUser || currentUser.role === "cliente"}
                 detailHref={`/catalogo/${vehicle.id}${datesQuery}`}
               />
             ))}

@@ -1,12 +1,13 @@
 import { revalidatePath } from "next/cache";
 
-import { createClient } from "@/lib/supabase/server";
+import { ApiError, api, apiOrNull } from "@/lib/api/server";
 import {
-  PAYMENT_WINDOW_HOURS,
-  canCancelReservation,
-  isReservationStatus,
-  nextReservationStatus,
-} from "@/lib/vehicles/reservation-status";
+  mapPago,
+  mapReservationBase,
+  mapVehicle,
+  type ApiReservation,
+} from "@/lib/api/types";
+import { isReservationStatus } from "@/lib/vehicles/reservation-status";
 
 // ============================================================================
 // Types
@@ -57,9 +58,6 @@ export type ReservationMutationResult = {
   error?: string;
 };
 
-const RESERVATION_SELECT =
-  "id, numero, client_name, client_email, client_phone, start_date, end_date, days, daily_price, total_price, status, payment_due_at, notes, location, created_at, updated_at, vehicles:vehicle_id(id, brand, model, year, plate, image_urls, nombre, status, category, transmission, fuel_type)";
-
 const OVERLAP_ERROR =
   "Las fechas de esta reserva se cruzan con otra reserva confirmada o por pagar del mismo vehículo.";
 
@@ -67,161 +65,51 @@ const OVERLAP_ERROR =
 // Helpers
 // ============================================================================
 
-function normalizeImageUrls(value: unknown): string[] {
-  return Array.isArray(value) ? (value as string[]) : [];
-}
-
-type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
-
-/**
- * Cancela las reservas "por pagar" cuyo plazo venció sin pago reportado.
- * Es perezoso: se ejecuta antes de listar o de cambiar estados.
- */
-export async function expireOverdueReservations(
-  supabase?: SupabaseServerClient,
-): Promise<void> {
-  const client = supabase ?? (await createClient());
-  const { error } = await client.rpc("cancel_expired_reservations");
-  if (error) {
-    // Si la migración 022 aún no está aplicada, no rompemos la página.
-    console.error("[reservations] cancel_expired_reservations:", error.message);
-  }
-}
-
-function paymentDueFromNow(): string {
-  return new Date(
-    Date.now() + PAYMENT_WINDOW_HOURS * 60 * 60 * 1000,
-  ).toISOString();
-}
-
-function mapReservationRow(row: Record<string, unknown>): ReservationRow {
-  const rawVehicle = row.vehicles;
-  const vehicle = (
-    Array.isArray(rawVehicle) ? rawVehicle[0] : rawVehicle
-  ) as Partial<ReservationRow["vehicle"]> | null;
-
+function mapReservation(r: ApiReservation): ReservationRow {
+  const v = mapVehicle(r.vehiculo);
   return {
-    id: String(row.id),
-    numero: String(row.numero),
-    client_name: String(row.client_name),
-    client_email: (row.client_email as string | null) ?? null,
-    client_phone: String(row.client_phone ?? ""),
-    start_date: String(row.start_date),
-    end_date: String(row.end_date),
-    days: Number(row.days),
-    daily_price: Number(row.daily_price),
-    total_price: Number(row.total_price),
-    status: String(row.status),
-    payment_due_at: (row.payment_due_at as string | null) ?? null,
-    notes: (row.notes as string | null) ?? null,
-    location: (row.location as string | null) ?? null,
-    created_at: String(row.created_at),
-    updated_at: String(row.updated_at),
+    ...mapReservationBase(r),
     vehicle: {
-      id: String(vehicle?.id ?? ""),
-      brand: String(vehicle?.brand ?? ""),
-      model: String(vehicle?.model ?? ""),
-      year: Number(vehicle?.year ?? 0),
-      plate: String(vehicle?.plate ?? ""),
-      image_urls: normalizeImageUrls(vehicle?.image_urls),
-      nombre: vehicle?.nombre ?? null,
-      status: String(vehicle?.status ?? ""),
-      category: String(vehicle?.category ?? ""),
-      transmission: String(vehicle?.transmission ?? ""),
-      fuel_type: String(vehicle?.fuel_type ?? ""),
+      id: v.id,
+      brand: v.brand,
+      model: v.model,
+      year: v.year,
+      plate: v.plate,
+      image_urls: v.image_urls,
+      nombre: v.nombre,
+      status: v.status,
+      category: v.category,
+      transmission: v.transmission,
+      fuel_type: v.fuel_type,
     },
   };
 }
 
-async function getOwnedVehicleIds(
-  supabase: SupabaseServerClient,
-  userId: string,
-): Promise<string[]> {
-  // Defensa en profundidad: además de RLS, filtramos por vehículos propios.
-  const { data } = await supabase
-    .from("vehicles")
-    .select("id")
-    .eq("created_by", userId);
-  return (data ?? []).map((v) => String((v as { id: string }).id));
+/** Reservas del admin tal como vienen del API (con sus pagos). */
+async function fetchOwnReservations(): Promise<ApiReservation[]> {
+  return (await apiOrNull<ApiReservation[]>("/reservas")) ?? [];
 }
 
-/** ¿El rango sigue libre (ignorando la propia reserva)? */
-async function isRangeAvailable(
-  supabase: SupabaseServerClient,
-  reservationId: string,
-): Promise<boolean> {
-  const { data: row } = await supabase
-    .from("reservations")
-    .select("vehicle_id, start_date, end_date, status")
-    .eq("id", reservationId)
-    .maybeSingle();
-  if (!row) return false;
-
-  // Si la propia reserva ya aparta fechas, el RPC la contaría como conflicto:
-  // comprobamos contra las demás reservas directamente.
-  const { data: others, error } = await supabase
-    .from("reservations")
-    .select("id")
-    .eq("vehicle_id", row.vehicle_id)
-    .neq("id", reservationId)
-    .in("status", ["pendiente_pago", "confirmada", "activa"])
-    .lte("start_date", row.end_date)
-    .gte("end_date", row.start_date)
-    .limit(1);
-
-  if (error) return true; // el EXCLUDE de la BD es la última barrera
-  return (others ?? []).length === 0;
+function revalidateReservation(reservationId: string) {
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/reservas");
+  revalidatePath(`/dashboard/reservas/${reservationId}`);
+  revalidatePath("/dashboard/pagos");
 }
 
 // ============================================================================
-// Queries
+// Queries (el API filtra por los vehículos del admin y vence las por pagar)
 // ============================================================================
 
 export async function listReservations(): Promise<ReservationRow[]> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return [];
-
-  await expireOverdueReservations(supabase);
-
-  const ownedVehicleIds = await getOwnedVehicleIds(supabase, user.id);
-  if (ownedVehicleIds.length === 0) return [];
-
-  const { data } = await supabase
-    .from("reservations")
-    .select(RESERVATION_SELECT)
-    .in("vehicle_id", ownedVehicleIds)
-    .order("created_at", { ascending: false });
-
-  return (data ?? []).map((row) =>
-    mapReservationRow(row as Record<string, unknown>),
-  );
+  return (await fetchOwnReservations()).map(mapReservation);
 }
 
 export async function getReservationById(
   id: string,
 ): Promise<ReservationRow | null> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
-
-  await expireOverdueReservations(supabase);
-
-  const ownedVehicleIds = await getOwnedVehicleIds(supabase, user.id);
-  if (ownedVehicleIds.length === 0) return null;
-
-  const { data } = await supabase
-    .from("reservations")
-    .select(RESERVATION_SELECT)
-    .eq("id", id)
-    .in("vehicle_id", ownedVehicleIds)
-    .maybeSingle();
-
-  return data ? mapReservationRow(data as Record<string, unknown>) : null;
+  const data = await apiOrNull<ApiReservation>(`/reservas/${encodeURIComponent(id)}`);
+  return data ? mapReservation(data) : null;
 }
 
 export async function getReservationsByStatus() {
@@ -245,7 +133,8 @@ export async function getReservationsByStatus() {
 }
 
 export async function getReservationStats(): Promise<ReservationStats> {
-  const reservations = await listReservations();
+  const raw = await fetchOwnReservations();
+  const reservations = raw.map(mapReservation);
   const todayIso = new Date().toISOString().slice(0, 10);
 
   const total = reservations.length;
@@ -258,212 +147,102 @@ export async function getReservationStats(): Promise<ReservationStats> {
       r.start_date <= todayIso &&
       r.end_date >= todayIso,
   ).length;
-  const facturado = await getTotalFacturadoFromCompletedPagos(
-    reservations.map((reservation) => reservation.id),
-  );
+  const facturado = raw
+    .flatMap((r) => r.pagos ?? [])
+    .filter((p) => p.estado === "completado")
+    .reduce((acc, p) => acc + Number(p.monto), 0);
 
   return { total, activas, hoy, facturado };
 }
 
 /** IDs de reservas con al menos un pago completado. */
 export async function getReservationsWithPaymentStatus(): Promise<Set<string>> {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("pagos")
-    .select("reservation_id")
-    .eq("estado", "completado");
+  const raw = await fetchOwnReservations();
   return new Set(
-    (data ?? []).map((row) =>
-      String((row as { reservation_id: string }).reservation_id),
-    ),
+    raw.filter((r) => r.pagos?.some((p) => p.estado === "completado")).map((r) => r.id),
   );
 }
 
 /** IDs de reservas con un pago reportado pendiente de revisión. */
 export async function getReservationsWithPendingPayment(): Promise<Set<string>> {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("pagos")
-    .select("reservation_id")
-    .eq("estado", "pendiente");
+  const raw = await fetchOwnReservations();
   return new Set(
-    (data ?? []).map((row) =>
-      String((row as { reservation_id: string }).reservation_id),
-    ),
+    raw.filter((r) => r.pagos?.some((p) => p.estado === "pendiente")).map((r) => r.id),
   );
 }
 
-async function getTotalFacturadoFromCompletedPagos(
-  reservationIds: string[],
-): Promise<number> {
-  if (reservationIds.length === 0) return 0;
-
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("pagos")
-    .select("monto")
-    .eq("estado", "completado")
-    .in("reservation_id", reservationIds);
-
-  if (error) {
-    console.error("[reservations] Error obteniendo facturación:", error.message);
-    return 0;
-  }
-
-  return (data ?? []).reduce(
-    (acc, row) => acc + Number((row as { monto: number }).monto),
-    0,
-  );
+/** Pagos de una reserva del admin (el más reciente primero). */
+export async function listReservationPayments(reservationId: string) {
+  const data = await apiOrNull<ApiReservation>(`/reservas/${encodeURIComponent(reservationId)}`);
+  return (data?.pagos ?? []).map((p) => mapPago(p, reservationId));
 }
 
 // ============================================================================
 // Mutations
 // ============================================================================
 
+function mutationError(error: unknown, fallback: string): ReservationMutationResult {
+  if (error instanceof ApiError) {
+    if (error.status === 409 && error.message.includes("disponible")) {
+      return { ok: false, error: OVERLAP_ERROR };
+    }
+    if (error.status < 500) return { ok: false, error: error.message };
+  }
+  return { ok: false, error: fallback };
+}
+
 /**
  * Avanza la reserva al siguiente estado manual:
- *   pendiente → pendiente_pago (acepta y abre el plazo de pago)
- *   confirmada → activa (entrega del vehículo)
+ *   pendiente → pendiente_pago (aceptar: abre el plazo de 48 h)
+ *   confirmada → activa (entregar el vehículo)
  *   activa → finalizada
  * pendiente_pago → confirmada solo ocurre al confirmar un pago.
  */
 export async function advanceReservationStatus(
   reservationId: string,
 ): Promise<ReservationMutationResult> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { ok: false, error: "Sesión expirada." };
-
-  await expireOverdueReservations(supabase);
-
-  const { data: row } = await supabase
-    .from("reservations")
-    .select("status")
-    .eq("id", reservationId)
-    .maybeSingle();
-
-  if (!row) return { ok: false, error: "La reserva no existe." };
-
-  const current = (row as { status: string }).status;
-  if (!isReservationStatus(current)) {
+  const current = await getReservationById(reservationId);
+  if (!current) return { ok: false, error: "La reserva no existe." };
+  if (!isReservationStatus(current.status)) {
     return { ok: false, error: "Estado actual no reconocido." };
   }
-
-  if (current === "pendiente_pago") {
+  if (current.status === "pendiente_pago") {
     return {
       ok: false,
       error: "La reserva se confirma al aprobar el pago del cliente.",
     };
   }
 
-  const next = nextReservationStatus(current);
-  if (!next) {
-    return { ok: false, error: "No hay siguiente estado disponible." };
+  const paso = {
+    pendiente: "aceptar",
+    confirmada: "entregar",
+    activa: "finalizar",
+  }[current.status as "pendiente" | "confirmada" | "activa"];
+  if (!paso) return { ok: false, error: "No hay siguiente estado disponible." };
+
+  try {
+    await api(`/reservas/${encodeURIComponent(reservationId)}/${paso}`, { method: "PUT" });
+  } catch (error) {
+    return mutationError(error, "No se pudo actualizar el estado de la reserva.");
   }
 
-  if (current === "pendiente" && !(await isRangeAvailable(supabase, reservationId))) {
-    return { ok: false, error: OVERLAP_ERROR };
-  }
-
-  const update: { status: string; payment_due_at?: string } = { status: next };
-  if (next === "pendiente_pago") {
-    update.payment_due_at = paymentDueFromNow();
-  }
-
-  const { error } = await supabase
-    .from("reservations")
-    .update(update)
-    .eq("id", reservationId);
-
-  if (error) {
-    console.error("[reservations] Error al avanzar el estado:", error.message);
-    return {
-      ok: false,
-      error:
-        error.code === "23P01"
-          ? OVERLAP_ERROR
-          : "No se pudo actualizar el estado de la reserva.",
-    };
-  }
-
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/reservas");
-  revalidatePath(`/dashboard/reservas/${reservationId}`);
+  revalidateReservation(reservationId);
   return { ok: true };
 }
 
+/** Cancela (pendiente, por pagar o confirmada); los pagos en revisión pasan a rechazados. */
 export async function cancelReservation(
   reservationId: string,
 ): Promise<ReservationMutationResult> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { ok: false, error: "Sesión expirada." };
-
-  const { data: row } = await supabase
-    .from("reservations")
-    .select("status")
-    .eq("id", reservationId)
-    .maybeSingle();
-
-  const current = (row as { status: string } | null)?.status ?? "";
-  if (!isReservationStatus(current) || !canCancelReservation(current)) {
-    return { ok: false, error: "Esta reserva ya no se puede cancelar." };
+  try {
+    await api(`/reservas/${encodeURIComponent(reservationId)}/cancelar`, { method: "PUT" });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      return { ok: false, error: "Esta reserva ya no se puede cancelar." };
+    }
+    return mutationError(error, "No se pudo cancelar la reserva.");
   }
 
-  const { error } = await supabase
-    .from("reservations")
-    .update({ status: "cancelada" })
-    .eq("id", reservationId);
-
-  if (error) {
-    return { ok: false, error: "No se pudo cancelar la reserva." };
-  }
-
-  revalidatePath("/dashboard/reservas");
-  revalidatePath(`/dashboard/reservas/${reservationId}`);
+  revalidateReservation(reservationId);
   return { ok: true };
-}
-
-/** Usado por payments al confirmar un pago (pendiente_pago → confirmada). */
-export async function confirmReservationAfterPayment(
-  reservationId: string,
-): Promise<ReservationMutationResult> {
-  const supabase = await createClient();
-
-  await expireOverdueReservations(supabase);
-  if (!(await isRangeAvailable(supabase, reservationId))) {
-    return { ok: false, error: OVERLAP_ERROR };
-  }
-
-  const { error } = await supabase
-    .from("reservations")
-    .update({ status: "confirmada" })
-    .eq("id", reservationId)
-    .eq("status", "pendiente_pago");
-
-  if (error) {
-    console.error("[reservations] Error al confirmar la reserva:", error.message);
-    return {
-      ok: false,
-      error:
-        error.code === "23P01"
-          ? OVERLAP_ERROR
-          : "No se pudo confirmar la reserva.",
-    };
-  }
-  return { ok: true };
-}
-
-/** Tras rechazar un pago, el cliente tiene un plazo nuevo para pagar. */
-export async function reopenPaymentWindow(reservationId: string): Promise<void> {
-  const supabase = await createClient();
-  await supabase
-    .from("reservations")
-    .update({ payment_due_at: paymentDueFromNow() })
-    .eq("id", reservationId)
-    .eq("status", "pendiente_pago");
 }

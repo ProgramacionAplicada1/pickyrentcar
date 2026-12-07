@@ -52,7 +52,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
-import { createClient } from "@/lib/supabase/client"
+import { logoutAction } from "@/app/actions/auth"
 
 type NavItem = {
   title: string
@@ -179,8 +179,7 @@ function NavUser({ user }: { user: SidebarUser }) {
 
   async function handleLogout() {
     setLoggingOut(true)
-    const supabase = createClient()
-    await supabase.auth.signOut()
+    await logoutAction()
     setLoggingOut(false)
     setLogoutOpen(false)
     router.replace("/")

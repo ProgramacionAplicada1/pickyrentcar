@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { FiHeart } from "react-icons/fi"
 import { toast } from "sonner"
 
-import { createClient } from "@/lib/supabase/client"
+import { backendFetch } from "@/lib/api/client"
 import { cn } from "@/lib/utils"
 
 type Props = {
@@ -46,26 +46,22 @@ export function FavoriteButton({
     setFavorite(nextFavorite)
     setPending(true)
 
-    const supabase = createClient()
-    const result = nextFavorite
-      ? await supabase.from("favorites").insert({
-          user_id: userId,
-          vehicle_id: vehicleId,
-        })
-      : await supabase
-          .from("favorites")
-          .delete()
-          .eq("user_id", userId)
-          .eq("vehicle_id", vehicleId)
-
-    if (result.error) {
-      setFavorite(!nextFavorite)
-      toast.error("No pudimos actualizar tus favoritos", {
-        description:
-          "Verifica que la migración 013 esté aplicada e inténtalo nuevamente.",
+    try {
+      await backendFetch(`favoritos/${vehicleId}`, {
+        method: nextFavorite ? "POST" : "DELETE",
       })
-      setPending(false)
-      return
+    } catch (error) {
+      // 409 al agregar / 404 al quitar: ya estaba como el usuario quería.
+      const status = (error as { status?: number }).status
+      const alreadyThere = (nextFavorite && status === 409) || (!nextFavorite && status === 404)
+      if (!alreadyThere) {
+        setFavorite(!nextFavorite)
+        toast.error("No pudimos actualizar tus favoritos", {
+          description: (error as Error).message,
+        })
+        setPending(false)
+        return
+      }
     }
 
     toast.success(

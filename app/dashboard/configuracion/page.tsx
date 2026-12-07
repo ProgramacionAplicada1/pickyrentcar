@@ -12,7 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { getCurrentUser } from "@/services/auth"
-import { getClientProfile } from "@/services/profile"
+import { getBankDetails, getClientProfile } from "@/services/profile"
 
 export const metadata = { title: "Configuración · PickyRentCar" }
 
@@ -20,7 +20,10 @@ export default async function ConfiguracionPage() {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
 
-  const profile = await getClientProfile(user.id)
+  const [profile, bankDetails] = await Promise.all([
+    getClientProfile(user.id),
+    getBankDetails(),
+  ])
 
   return (
     <PageContainer className="mx-auto w-full max-w-4xl">
@@ -55,7 +58,7 @@ export default async function ConfiguracionPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <BankDetailsForm />
+          <BankDetailsForm initial={bankDetails} />
         </CardContent>
       </Card>
 
@@ -67,7 +70,7 @@ export default async function ConfiguracionPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <ChangePasswordForm />
+          <ChangePasswordForm hasPassword={user.hasPassword} />
         </CardContent>
       </Card>
     </PageContainer>

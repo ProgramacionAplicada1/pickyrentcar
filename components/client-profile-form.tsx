@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 import { removeAvatarByUrl, resolveAvatarChange } from "@/lib/storage/avatar-client"
-import { createClient } from "@/lib/supabase/client"
+import { updateAccountAction } from "@/app/actions/account"
 import { getInitials } from "@/lib/utils/initials"
 
 type Props = {
@@ -78,21 +78,17 @@ export function ClientProfileForm({
       return
     }
 
-    const supabase = createClient()
-    const { error } = await supabase
-      .from("profiles")
-      .update({
-        full_name: fullName.trim(),
-        phone: phone.trim() || null,
-        ...(nextAvatar !== undefined ? { avatar_url: nextAvatar } : {}),
-      })
-      .eq("id", userId)
+    const result = await updateAccountAction({
+      nombre: fullName.trim(),
+      telefono: phone.trim() || null,
+      ...(nextAvatar !== undefined ? { avatarUrl: nextAvatar } : {}),
+    })
 
-    if (error) {
+    if (!result.ok) {
       // La foto nueva quedó subida pero no se guardó: la borramos.
       if (nextAvatar) await removeAvatarByUrl(userId, nextAvatar)
       setIsPending(false)
-      toast.error("No pudimos guardar tus cambios.", { description: error.message })
+      toast.error("No pudimos guardar tus cambios.", { description: result.error })
       return
     }
 

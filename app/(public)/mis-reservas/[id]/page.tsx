@@ -21,7 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { BackButton } from "@/components/ui/back-button"
 import { formatCurrency } from "@/lib/utils/formatCurrency"
-import { getCurrentUser } from "@/services/auth"
+import { getCurrentUser, homeForRole } from "@/services/auth"
 import { getMyReservationById } from "@/services/my-reservations"
 import {
   RESERVATION_STATUS_LABELS,
@@ -82,7 +82,7 @@ export default async function MyReservationDetailPage({ params }: Props) {
   const { id } = await params
 
   if (!user) redirect(`/login?next=${encodeURIComponent(`/mis-reservas/${id}`)}`)
-  if (user.role === "admin") redirect("/dashboard")
+  if (user.role !== "cliente") redirect(homeForRole(user.role))
   const reservation = await getMyReservationById(id)
 
   if (!reservation) notFound()

@@ -1,14 +1,9 @@
 "use client"
 
-import { createClient } from "@/lib/supabase/client"
-
-/** Bucket público de fotos de perfil (migración 023). */
-export const AVATARS_BUCKET = "avatars"
+import { backendFetch } from "@/lib/api/client"
 
 /** Lado mayor de la foto guardada: de sobra para un círculo de 96 px. */
 const MAX_SIDE = 512
-
-const PUBLIC_PREFIX = `/storage/v1/object/public/${AVATARS_BUCKET}/`
 
 /**
  * Reduce la foto elegida en el navegador (lado mayor 512 px, WebP o JPEG)
@@ -41,38 +36,27 @@ export async function shrinkAvatar(file: File): Promise<File | null> {
   }
 }
 
-/** Sube la foto a avatars/{userId}/avatar-{timestamp}.{ext} y devuelve su URL pública. */
-export async function uploadAvatar(userId: string, file: File): Promise<string> {
-  const supabase = createClient()
-  const ext = file.type === "image/webp" ? "webp" : file.type === "image/png" ? "png" : "jpg"
-  const path = `${userId}/avatar-${Date.now()}.${ext}`
-
-  const { error } = await supabase.storage
-    .from(AVATARS_BUCKET)
-    .upload(path, file, { contentType: file.type, cacheControl: "3600", upsert: false })
-  if (error) throw new Error(error.message)
-
-  return supabase.storage.from(AVATARS_BUCKET).getPublicUrl(path).data.publicUrl
+/** Sube la foto al API (avatars/{userId}/… en Neon Object Storage) y devuelve su URL pública. */
+export async function uploadAvatar(_userId: string, file: File): Promise<string> {
+  const form = new FormData()
+  form.append("archivo", file)
+  const data = await backendFetch<{ url: string }>("archivos/avatar", { method: "POST", body: form })
+  return data.url
 }
 
 /**
- * Borra una foto anterior a partir de su URL pública. Solo actúa si la URL es
- * de nuestro bucket y de la carpeta del usuario; los fallos se ignoran (un
+ * Borra una foto anterior a partir de su URL pública. El API solo borra fotos
+ * de la carpeta del usuario y nunca la actual; los fallos se ignoran (un
  * archivo huérfano no debe impedir guardar el perfil).
  */
-export async function removeAvatarByUrl(userId: string, url: string | null) {
+export async function removeAvatarByUrl(_userId: string, url: string | null) {
   if (!url) return
-  const index = url.indexOf(PUBLIC_PREFIX)
-  if (index === -1) return
-  const path = decodeURIComponent(url.slice(index + PUBLIC_PREFIX.length).split("?")[0])
-  if (!path.startsWith(`${userId}/`)) return
-  const supabase = createClient()
-  await supabase.storage.from(AVATARS_BUCKET).remove([path])
+  await backendFetch("archivos/avatar", { method: "DELETE", body: { url } }).catch(() => {})
 }
 
 /**
  * Aplica el cambio de foto elegido en un formulario y devuelve el valor para
- * profiles.avatar_url: la URL nueva, null si se quitó, o undefined si no cambió.
+ * la foto de la cuenta: la URL nueva, null si se quitó, o undefined si no cambió.
  * Sube primero; la foto anterior se borra después de guardar (ver cleanup).
  */
 export async function resolveAvatarChange({

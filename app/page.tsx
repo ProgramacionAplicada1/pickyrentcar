@@ -24,7 +24,7 @@ import { FaWhatsapp } from "react-icons/fa"
 import { Button } from "@/components/ui/button"
 import { PublicUserMenu } from "@/components/public-user-menu"
 import { formatCurrency } from "@/lib/utils/formatCurrency"
-import { getCurrentUser } from "@/services/auth"
+import { getCurrentUser, homeForRole } from "@/services/auth"
 import { listPublicVehicles } from "@/services/catalog"
 
 export default async function LandingPage({
@@ -69,8 +69,8 @@ export default async function LandingPage({
                   Crear cuenta
                 </Button>
               </>
-            ) : user.role === "admin" ? (
-              <Button className="rounded-full bg-white text-slate-950 hover:bg-white/90" nativeButton={false} render={<Link href="/dashboard" />}>
+            ) : user.role !== "cliente" ? (
+              <Button className="rounded-full bg-white text-slate-950 hover:bg-white/90" nativeButton={false} render={<Link href={homeForRole(user.role)} />}>
                 Ir al panel
               </Button>
             ) : (

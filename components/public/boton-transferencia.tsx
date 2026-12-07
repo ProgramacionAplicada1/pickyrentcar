@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { createClient } from "@/lib/supabase/client";
+import { backendFetch } from "@/lib/api/client";
 import { reportTransferPayment } from "@/app/(public)/mis-reservas/[id]/pagar/actions";
 
 const MAX_PROOF_BYTES = 5 * 1024 * 1024;
@@ -33,7 +33,6 @@ type Props = {
 /** Formulario para informar una transferencia (referencia + comprobante). */
 export default function PaymentReportButton({
   reservationId,
-  userId,
   initiallyReported = false,
 }: Props) {
   const router = useRouter();
@@ -69,14 +68,15 @@ export default function PaymentReportButton({
 
   async function uploadProof(): Promise<string | null> {
     if (!file) return null;
-    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-    const path = `${userId}/${reservationId}/${Date.now()}.${ext}`;
-    const supabase = createClient();
-    const { error } = await supabase.storage
-      .from("comprobantes")
-      .upload(path, file, { contentType: file.type, upsert: false });
-    if (error) throw new Error(error.message);
-    return path;
+    // El API lo guarda en {cliente}/{reserva}/… (bucket privado) y devuelve la ruta.
+    const form = new FormData();
+    form.append("reservationId", reservationId);
+    form.append("archivo", file);
+    const data = await backendFetch<{ path: string }>("archivos/comprobantes", {
+      method: "POST",
+      body: form,
+    });
+    return data.path;
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {

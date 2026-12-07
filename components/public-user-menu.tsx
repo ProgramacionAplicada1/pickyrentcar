@@ -21,7 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { createClient } from "@/lib/supabase/client"
+import { logoutAction } from "@/app/actions/auth"
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -43,8 +43,7 @@ export function PublicUserMenu({ displayName, email, avatarUrl = null }: Props) 
   async function handleLogout() {
     if (isPending) return
     setIsPending(true)
-    const supabase = createClient()
-    await supabase.auth.signOut()
+    await logoutAction()
     router.replace("/")
     router.refresh()
   }

@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { formatCurrency } from "@/lib/utils/formatCurrency"
-import { getCurrentUser } from "@/services/auth"
+import { getCurrentUser, homeForRole } from "@/services/auth"
 import { getMyReservationById } from "@/services/my-reservations"
 
 export const metadata: Metadata = { title: "Pagar reserva · PickyRentCar" }
@@ -42,8 +42,8 @@ export default async function PagarReservacion({ params }: Props) {
   if (!user) {
     redirect(`/login?next=${encodeURIComponent(`/mis-reservas/${id}/pagar`)}`)
   }
-  if (user.role === "admin") {
-    redirect("/dashboard")
+  if (user.role !== "cliente") {
+    redirect(homeForRole(user.role))
   }
 
   const reservation = await getMyReservationById(id)

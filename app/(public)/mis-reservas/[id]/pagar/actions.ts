@@ -19,7 +19,7 @@ async function checkReservationPayable(
   if (!user) {
     return { ok: false, error: "Tu sesión ha expirado. Inicia sesión nuevamente." };
   }
-  if (user.role === "admin") {
+  if (user.role !== "cliente") {
     return { ok: false, error: "Esta acción no está disponible para administradores." };
   }
 

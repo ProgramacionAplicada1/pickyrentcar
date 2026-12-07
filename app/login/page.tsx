@@ -5,7 +5,7 @@ import { redirect } from "next/navigation"
 import { Card, CardContent } from "@/components/ui/card"
 import { LoginForm } from "@/components/login-form"
 import { BackButton } from "@/components/ui/back-button"
-import { getCurrentUser } from "@/services/auth"
+import { getCurrentUser, homeForRole } from "@/services/auth"
 
 export const metadata: Metadata = {
   title: "Iniciar sesión · PickyRentCar",
@@ -34,7 +34,7 @@ export default async function LoginPage({ searchParams }: Props) {
   const user = await getCurrentUser()
 
   if (user) {
-    redirect(user.role === "admin" ? "/dashboard" : redirectTo)
+    redirect(user.role === "cliente" ? redirectTo : homeForRole(user.role))
   }
 
   return (

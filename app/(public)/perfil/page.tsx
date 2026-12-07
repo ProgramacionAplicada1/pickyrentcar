@@ -40,7 +40,9 @@ export default async function ProfilePage() {
   const user = await getCurrentUser()
 
   if (!user) redirect("/login?next=/perfil")
-  if (user.role === "admin") redirect("/dashboard/configuracion")
+  if (user.role !== "cliente") {
+    redirect(user.role === "admin" ? "/dashboard/configuracion" : "/superadmin")
+  }
 
   const [profile, favoriteIds] = await Promise.all([
     getClientProfile(user.id),
@@ -99,7 +101,7 @@ export default async function ProfilePage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <ChangePasswordForm />
+                <ChangePasswordForm hasPassword={user.hasPassword} />
               </CardContent>
             </Card>
           </div>

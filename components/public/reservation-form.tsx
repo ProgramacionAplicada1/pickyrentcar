@@ -28,6 +28,7 @@ import {
 type CurrentUser = {
   displayName: string
   email: string
+  phone: string | null
 } | null
 
 type Props = {
@@ -162,6 +163,7 @@ export function ReservationForm({
               autoComplete="tel"
               required
               placeholder="(809) 555-1234"
+              defaultValue={currentUser?.phone ?? ""}
               disabled={isPending}
               aria-invalid={!!fieldErrors?.client_phone}
               className="pl-10"

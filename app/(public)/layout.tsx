@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { MobileNav } from "@/components/public/mobile-nav"
 import { ScrollToSection } from "@/components/ui/scroll-to-section"
 import { PublicUserMenu } from "@/components/public-user-menu"
-import { getCurrentUser } from "@/services/auth"
+import { getCurrentUser, homeForRole } from "@/services/auth"
 
 export const metadata = {
   title: "Catálogo · PickyRentCar",
@@ -18,7 +18,9 @@ export default async function PublicLayout({
   children: React.ReactNode
 }) {
   const user = await getCurrentUser()
-  const isAdmin = user?.role === "admin"
+  // Admin y superadmin no usan las páginas de cliente: van a su panel.
+  const isAdmin = !!user && user.role !== "cliente"
+  const panelHref = user ? homeForRole(user.role) : "/"
 
   return (
     <div className="flex min-h-svh flex-col bg-background">
@@ -70,7 +72,7 @@ export default async function PublicLayout({
                 size="sm"
                 className="rounded-full"
                 nativeButton={false}
-                render={<Link href="/dashboard" />}
+                render={<Link href={panelHref} />}
               >
                 Ir al panel
               </Button>
@@ -92,6 +94,7 @@ export default async function PublicLayout({
             <MobileNav
               isAuthenticated={Boolean(user)}
               isAdmin={isAdmin}
+              panelHref={panelHref}
               displayName={user?.displayName ?? null}
               email={user?.email ?? null}
             />

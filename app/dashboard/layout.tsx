@@ -4,7 +4,7 @@ import { redirect } from "next/navigation"
 import { AppSidebar } from "@/components/app-sidebar"
 import { SiteHeader } from "@/components/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
-import { getCurrentUser } from "@/services/auth"
+import { getCurrentUser, homeForRole } from "@/services/auth"
 
 export default async function DashboardLayout({
   children,
@@ -18,7 +18,7 @@ export default async function DashboardLayout({
   }
 
   if (user.role !== "admin") {
-    redirect("/catalogo")
+    redirect(homeForRole(user.role))
   }
 
   // El componente Sidebar de shadcn guarda abierto/cerrado en esta cookie.

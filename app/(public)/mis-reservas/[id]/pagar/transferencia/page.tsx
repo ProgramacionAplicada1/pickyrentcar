@@ -14,7 +14,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { formatCurrency } from "@/lib/utils/formatCurrency"
-import { getCurrentUser } from "@/services/auth"
+import { getCurrentUser, homeForRole } from "@/services/auth"
 import { getMyReservationById } from "@/services/my-reservations"
 import { getPaymentDetails } from "@/services/payments"
 
@@ -29,8 +29,8 @@ export default async function TransferPaymentPage({ params }: Props) {
   if (!user) {
     redirect(`/login?next=${encodeURIComponent(`/mis-reservas/${id}/pagar/transferencia`)}`)
   }
-  if (user.role === "admin") {
-    redirect("/dashboard")
+  if (user.role !== "cliente") {
+    redirect(homeForRole(user.role))
   }
 
   const reservation = await getMyReservationById(id)

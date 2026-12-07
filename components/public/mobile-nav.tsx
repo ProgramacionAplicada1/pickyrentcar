@@ -24,6 +24,8 @@ type NavLink = {
 type Props = {
   isAuthenticated: boolean
   isAdmin: boolean
+  /** Inicio del admin (/dashboard) o del superadmin (/superadmin). */
+  panelHref?: string
   displayName?: string | null
   email?: string | null
 }
@@ -38,6 +40,7 @@ const PUBLIC_LINKS: NavLink[] = [
 export function MobileNav({
   isAuthenticated,
   isAdmin,
+  panelHref = "/dashboard",
   displayName,
   email,
 }: Props) {
@@ -156,7 +159,7 @@ export function MobileNav({
                 <Button
                   variant="default"
                   className="w-full rounded-full"
-                  render={<Link href="/dashboard" />}
+                  render={<Link href={panelHref} />}
                   onClick={() => setOpen(false)}
                 >
                   Ir al panel

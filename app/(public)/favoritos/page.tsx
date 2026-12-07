@@ -26,7 +26,7 @@ export default async function FavoritosPage() {
   const user = await getCurrentUser()
 
   if (!user) redirect("/login?next=/favoritos")
-  if (user.role === "admin") redirect("/catalogo")
+  if (user.role !== "cliente") redirect("/catalogo")
 
   const [favoriteIds, allVehicles] = await Promise.all([
     getFavoriteVehicleIds(),

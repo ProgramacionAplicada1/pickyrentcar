@@ -19,9 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { createClient } from "@/lib/supabase/client"
+import { saveBankDetailsAction } from "@/app/actions/account"
 
 const ACCOUNT_TYPES = ["Ahorros", "Corriente"] as const
 
@@ -43,38 +42,9 @@ const EMPTY: BankDetails = {
  * Cuenta donde los clientes transfieren el pago de las reservas de los
  * vehículos de este dueño (se muestra en /mis-reservas/[id]/pagar/transferencia).
  */
-export function BankDetailsForm() {
-  const [values, setValues] = React.useState<BankDetails>(EMPTY)
-  const [loading, setLoading] = React.useState(true)
+export function BankDetailsForm({ initial }: { initial?: BankDetails }) {
+  const [values, setValues] = React.useState<BankDetails>(initial ?? EMPTY)
   const [saving, setSaving] = React.useState(false)
-
-  React.useEffect(() => {
-    let cancelled = false
-    async function load() {
-      const supabase = createClient()
-      const {
-        data: { user },
-      } = await supabase.auth.getUser()
-      if (!user) return
-      const { data } = await supabase
-        .from("profiles")
-        .select("banco, tipo_cuenta, numero_cuenta, titular_cuenta")
-        .eq("id", user.id)
-        .maybeSingle()
-      if (cancelled) return
-      setValues({
-        banco: data?.banco ?? "",
-        tipo_cuenta: data?.tipo_cuenta ?? "",
-        numero_cuenta: data?.numero_cuenta ?? "",
-        titular_cuenta: data?.titular_cuenta ?? "",
-      })
-      setLoading(false)
-    }
-    load()
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   function update(field: keyof BankDetails, value: string) {
     setValues((prev) => ({ ...prev, [field]: value }))
@@ -84,46 +54,16 @@ export function BankDetailsForm() {
     event.preventDefault()
     setSaving(true)
 
-    const supabase = createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    if (!user) {
-      setSaving(false)
-      toast.error("Tu sesión ha expirado. Inicia sesión de nuevo.")
-      return
-    }
-
-    const { error } = await supabase
-      .from("profiles")
-      .update({
-        banco: values.banco.trim() || null,
-        tipo_cuenta: values.tipo_cuenta || null,
-        numero_cuenta: values.numero_cuenta.trim() || null,
-        titular_cuenta: values.titular_cuenta.trim() || null,
-      })
-      .eq("id", user.id)
-
+    const result = await saveBankDetailsAction(values)
     setSaving(false)
 
-    if (error) {
+    if (!result.ok) {
       toast.error("No pudimos guardar los datos bancarios.", {
-        description: error.message,
+        description: result.error,
       })
       return
     }
     toast.success("Datos bancarios guardados.")
-  }
-
-  if (loading) {
-    return (
-      <div className="flex max-w-md flex-col gap-3">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
-    )
   }
 
   return (

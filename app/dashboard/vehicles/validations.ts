@@ -88,18 +88,18 @@ export function validateVehicleForm(formData: FormData): VehicleFormState {
 
   const year = Number(yearStr)
   const currentYear = new Date().getFullYear() + 1
-  if (!yearStr || Number.isNaN(year) || year < 1900 || year > currentYear) {
-    errors.year = `El año debe estar entre 1900 y ${currentYear}.`
+  if (!yearStr || !Number.isInteger(year) || year < 1990 || year > currentYear) {
+    errors.year = `El año debe estar entre 1990 y ${currentYear}.`
   }
 
   const seats = Number(seatsStr || 5)
-  if (!Number.isInteger(seats) || seats < 1 || seats > 50) {
-    errors.seats = "Los asientos deben estar entre 1 y 50."
+  if (!Number.isInteger(seats) || seats < 1 || seats > 20) {
+    errors.seats = "Los asientos deben estar entre 1 y 20."
   }
 
   const dailyPrice = Number(dailyPriceStr)
-  if (Number.isNaN(dailyPrice) || dailyPrice < 0) {
-    errors.daily_price = "El precio por día debe ser un número positivo."
+  if (!Number.isFinite(dailyPrice) || dailyPrice <= 0) {
+    errors.daily_price = "El precio por día debe ser mayor que 0."
   }
 
   if (!VEHICLE_STATUSES.includes(status as VehicleStatus)) {

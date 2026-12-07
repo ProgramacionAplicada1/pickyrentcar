@@ -1,7 +1,8 @@
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 
-import { createClient } from "@/lib/supabase/server"
+import { ApiError, api, apiOrNull } from "@/lib/api/server"
+import { mapVehicle, type ApiReservation, type ApiVehicle } from "@/lib/api/types"
 import {
   validateVehicleForm,
   type VehicleFieldErrors,
@@ -53,27 +54,6 @@ export type { VehicleFormData, VehicleFieldErrors } from "@/app/dashboard/vehicl
 // Helpers
 // ============================================================================
 
-function translateVehicleError(message: string): string {
-  const lower = message.toLowerCase()
-  if (lower.includes("duplicate key") || lower.includes("vehicles_plate_unique")) {
-    return "Ya existe un vehículo con esa placa."
-  }
-  if (lower.includes("storage") || lower.includes("bucket")) {
-    return "No se pudo subir la imagen. Verifica el archivo e inténtalo de nuevo."
-  }
-  return "No se pudo guardar el vehículo. Inténtalo de nuevo."
-}
-
-function extractStoragePath(publicUrl: string): string | null {
-  try {
-    const url = new URL(publicUrl)
-    const parts = url.pathname.split("/object/public/vehicles/")
-    return parts[1] ?? null
-  } catch {
-    return null
-  }
-}
-
 function readImageSlots(formData: FormData): {
   files: (File | null)[]
   existing: string[]
@@ -91,165 +71,119 @@ function readImageSlots(formData: FormData): {
   return { files, existing }
 }
 
-function collectFinalImageUrls(
-  files: (File | null)[],
-  existing: string[],
-): { urls: string[]; removed: string[] } {
-  const urls: string[] = []
-  for (let slot = 0; slot < files.length; slot++) {
-    if (files[slot]) continue
-    if (existing[slot]) urls.push(existing[slot])
-  }
-  const removed = existing.filter((url) => !urls.includes(url))
-  return { urls, removed }
-}
-
-async function removeStoragePaths(urls: string[]) {
+/** Borra fotos del almacenamiento (el API solo borra las de la carpeta del admin). */
+async function removeImages(urls: string[]) {
   if (urls.length === 0) return
-  const paths = urls
-    .map(extractStoragePath)
-    .filter((p): p is string => Boolean(p))
-  if (paths.length === 0) return
-  const supabase = await createClient()
-  await supabase.storage.from("vehicles").remove(paths)
+  try {
+    await api("/archivos/vehiculos", { method: "DELETE", body: { urls: urls.slice(0, 20) } })
+  } catch (error) {
+    console.error("[vehicles] No se pudieron borrar fotos:", (error as Error).message)
+  }
 }
 
-function normalizeImageUrls(row: {
-  image_urls?: unknown
-}): string[] {
-  return Array.isArray(row.image_urls)
-    ? (row.image_urls as string[])
-    : []
+function toVehicleFull(v: ApiVehicle): VehicleFull {
+  const m = mapVehicle(v)
+  return { ...m, updated_at: m.updated_at }
+}
+
+/** Datos del formulario (ya validados) en el formato del API. */
+function toApiBody(data: import("@/app/dashboard/vehicles/validations").VehicleFormData, imageUrls: string[]) {
+  return {
+    nombre: data.nombre || undefined,
+    plate: data.plate,
+    brand: data.brand,
+    model: data.model,
+    year: data.year,
+    color: data.color || undefined,
+    seats: data.seats ?? undefined,
+    status: data.status,
+    transmission: data.transmission || undefined,
+    fuelType: data.fuel_type || undefined,
+    category: data.category || undefined,
+    dailyPrice: data.daily_price,
+    notes: data.notes ?? null,
+    imageUrls,
+  }
+}
+
+function saveError(error: unknown): VehicleActionResult {
+  if (error instanceof ApiError) {
+    if (error.status === 409) {
+      return {
+        ok: false,
+        error: "Ya existe un vehículo con esa placa.",
+        fieldErrors: { plate: "Esta placa ya está registrada." },
+      }
+    }
+    if (error.status === 401) {
+      return { ok: false, error: "Tu sesión ha expirado. Inicia sesión de nuevo." }
+    }
+    if (error.status === 400) return { ok: false, error: error.message }
+  }
+  return { ok: false, error: "No se pudo guardar el vehículo. Inténtalo de nuevo." }
+}
+
+const PENDING_UPLOAD: VehicleActionResult = {
+  ok: false,
+  error:
+    "Las imágenes deben subirse desde el formulario antes de enviar. Recarga la página e inténtalo de nuevo.",
+  fieldErrors: { images: "Subida pendiente. Recarga e inténtalo de nuevo." },
 }
 
 // ============================================================================
-// Queries
+// Queries (el API devuelve solo los vehículos del admin)
 // ============================================================================
 
 export async function listVehicles(): Promise<VehicleRow[]> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return []
-
-  const { data } = await supabase
-    .from("vehicles")
-    .select(
-      "id, nombre, plate, brand, model, year, color, seats, status, transmission, fuel_type, category, daily_price, notes, image_urls, created_at",
-    )
-    .eq("created_by", user.id)
-    .order("created_at", { ascending: false })
-
-  return (data ?? []).map((row) => ({
-    ...(row as Omit<VehicleRow, "image_urls">),
-    image_urls: normalizeImageUrls(row as { image_urls?: unknown }),
-  }))
+  const data = await apiOrNull<ApiVehicle[]>("/vehiculos")
+  return (data ?? []).map(mapVehicle)
 }
 
 export async function getVehicleById(
   id: string,
 ): Promise<VehicleFull | null> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return null
-
-  const { data } = await supabase
-    .from("vehicles")
-    .select(
-      "id, nombre, plate, brand, model, year, color, seats, status, transmission, fuel_type, category, daily_price, notes, image_urls, created_at, updated_at",
-    )
-    .eq("id", id)
-    .eq("created_by", user.id)
-    .maybeSingle()
-
-  if (!data) return null
-  return {
-    ...(data as Omit<VehicleFull, "image_urls">),
-    image_urls: normalizeImageUrls(data as { image_urls?: unknown }),
-  }
+  const data = await apiOrNull<ApiVehicle>(`/vehiculos/${encodeURIComponent(id)}`)
+  return data ? toVehicleFull(data) : null
 }
 
 export async function getVehicleStats(): Promise<VehicleStats> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) {
-    return { total: 0, available: 0, inUse: 0, maintenance: 0 }
+  const vehicles = await listVehicles()
+  return {
+    total: vehicles.length,
+    available: vehicles.filter((v) => v.status === "available").length,
+    inUse: vehicles.filter((v) => v.status === "in_use").length,
+    maintenance: vehicles.filter((v) => v.status === "maintenance").length,
   }
+}
 
-  const [total, available, inUse, maintenance] = await Promise.all([
-    supabase
-      .from("vehicles")
-      .select("*", { count: "exact", head: true })
-      .eq("created_by", user.id),
-    supabase
-      .from("vehicles")
-      .select("*", { count: "exact", head: true })
-      .eq("created_by", user.id)
-      .eq("status", "available"),
-    supabase
-      .from("vehicles")
-      .select("*", { count: "exact", head: true })
-      .eq("created_by", user.id)
-      .eq("status", "in_use"),
-    supabase
-      .from("vehicles")
-      .select("*", { count: "exact", head: true })
-      .eq("created_by", user.id)
-      .eq("status", "maintenance"),
+export async function getMostRentedVehicles() {
+  const [vehicles, reservations] = await Promise.all([
+    listVehicles(),
+    apiOrNull<ApiReservation[]>("/reservas"),
   ])
 
-  return {
-    total: total.count ?? 0,
-    available: available.count ?? 0,
-    inUse: inUse.count ?? 0,
-    maintenance: maintenance.count ?? 0,
+  const counts = new Map<string, number>()
+  for (const r of reservations ?? []) {
+    counts.set(r.vehicleId, (counts.get(r.vehicleId) ?? 0) + 1)
   }
+
+  return vehicles
+    .map((vehicle) => ({
+      nombre: vehicle.nombre ?? `${vehicle.brand} ${vehicle.model}`,
+      reservas: counts.get(vehicle.id) ?? 0,
+    }))
+    .sort((a, b) => b.reservas - a.reservas)
+    .slice(0, 5)
 }
 
 // ============================================================================
 // Mutations
 // ============================================================================
 
-export async function getMostRentedVehicles() {
-  const vehicles = await listVehicles();
-  const supabase = await createClient();
-
-  const result = [];
-
-  for (const vehicle of vehicles) {
-    const { count } = await supabase
-      .from("reservations")
-      .select("*", { count: "exact", head: true })
-      .eq("vehicle_id", vehicle.id);
-
-    result.push({
-      nombre: vehicle.nombre ?? `${vehicle.brand} ${vehicle.model}`,
-      reservas: count ?? 0,
-    });
-  }
-
-  return result.sort((a, b) => b.reservas - a.reservas).slice(0, 5);
-}
-
-
-
 export async function createVehicle(
   _prev: VehicleActionResult | undefined,
   formData: FormData,
 ): Promise<VehicleActionResult> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) {
-    return { ok: false, error: "Tu sesión ha expirado. Inicia sesión de nuevo." }
-  }
-
   const validation = validateVehicleForm(formData)
   if (!validation.ok) {
     return {
@@ -260,46 +194,14 @@ export async function createVehicle(
   }
 
   const { files, existing } = readImageSlots(formData)
+  if (files.some((f) => f !== null)) return PENDING_UPLOAD
 
-  if (files.some((f) => f !== null)) {
-    return {
-      ok: false,
-      error:
-        "Las imágenes deben subirse desde el formulario antes de enviar. Recarga la página e inténtalo de nuevo.",
-      fieldErrors: { images: "Subida pendiente. Recarga e inténtalo de nuevo." },
-    }
-  }
-
-  const { urls: imageUrls } = collectFinalImageUrls(files, existing)
-
-  const { error } = await supabase.from("vehicles").insert({
-    created_by: user.id,
-    nombre: validation.data.nombre,
-    plate: validation.data.plate,
-    brand: validation.data.brand,
-    model: validation.data.model,
-    year: validation.data.year,
-    color: validation.data.color,
-    seats: validation.data.seats,
-    status: validation.data.status,
-    transmission: validation.data.transmission,
-    fuel_type: validation.data.fuel_type,
-    category: validation.data.category,
-    daily_price: validation.data.daily_price,
-    notes: validation.data.notes,
-    image_urls: imageUrls,
-  })
-
-  if (error) {
-    await removeStoragePaths(imageUrls)
-    if (error.code === "23505") {
-      return {
-        ok: false,
-        error: "Ya existe un vehículo con esa placa.",
-        fieldErrors: { plate: "Esta placa ya está registrada." },
-      }
-    }
-    return { ok: false, error: translateVehicleError(error.message) }
+  try {
+    await api("/vehiculos", { method: "POST", body: toApiBody(validation.data, existing) })
+  } catch (error) {
+    // Las fotos ya subidas quedarían huérfanas.
+    await removeImages(existing)
+    return saveError(error)
   }
 
   revalidatePath("/dashboard")
@@ -312,14 +214,6 @@ export async function updateVehicle(
   _prev: VehicleActionResult | undefined,
   formData: FormData,
 ): Promise<VehicleActionResult> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) {
-    return { ok: false, error: "Tu sesión ha expirado. Inicia sesión de nuevo." }
-  }
-
   const validation = validateVehicleForm(formData)
   if (!validation.ok) {
     return {
@@ -329,72 +223,25 @@ export async function updateVehicle(
     }
   }
 
-  const { data: existing } = await supabase
-    .from("vehicles")
-    .select("image_urls")
-    .eq("id", id)
-    .maybeSingle()
-
-  if (!existing) {
+  const current = await getVehicleById(id)
+  if (!current) {
     return { ok: false, error: "El vehículo no existe o fue eliminado." }
   }
 
-  const previousUrls = Array.isArray(existing.image_urls)
-    ? (existing.image_urls as string[])
-    : []
+  const { files, existing: imageUrls } = readImageSlots(formData)
+  if (files.some((f) => f !== null)) return PENDING_UPLOAD
 
-  const { files, existing: formExisting } = readImageSlots(formData)
-
-  if (files.some((f) => f !== null)) {
-    return {
-      ok: false,
-      error:
-        "Las imágenes deben subirse desde el formulario antes de enviar. Recarga la página e inténtalo de nuevo.",
-      fieldErrors: { images: "Subida pendiente. Recarga e inténtalo de nuevo." },
-    }
-  }
-
-  const { urls: imageUrls, removed } = collectFinalImageUrls(
-    files,
-    formExisting,
-  )
-
-  const { error } = await supabase
-    .from("vehicles")
-    .update({
-      nombre: validation.data.nombre,
-      plate: validation.data.plate,
-      brand: validation.data.brand,
-      model: validation.data.model,
-      year: validation.data.year,
-      color: validation.data.color,
-      seats: validation.data.seats,
-      status: validation.data.status,
-      transmission: validation.data.transmission,
-      fuel_type: validation.data.fuel_type,
-      category: validation.data.category,
-      daily_price: validation.data.daily_price,
-      notes: validation.data.notes,
-      image_urls: imageUrls,
+  try {
+    await api(`/vehiculos/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: toApiBody(validation.data, imageUrls),
     })
-    .eq("id", id)
-
-  if (error) {
-    if (error.code === "23505") {
-      return {
-        ok: false,
-        error: "Ya existe un vehículo con esa placa.",
-        fieldErrors: { plate: "Esta placa ya está registrada." },
-      }
-    }
-    return { ok: false, error: translateVehicleError(error.message) }
+  } catch (error) {
+    return saveError(error)
   }
 
-  const removedAll = [
-    ...removed,
-    ...previousUrls.filter((u) => !imageUrls.includes(u)),
-  ]
-  await removeStoragePaths(removedAll)
+  // Fotos que estaban y ya no: se borran del almacenamiento.
+  await removeImages(current.image_urls.filter((u) => !imageUrls.includes(u)))
 
   revalidatePath("/dashboard")
   revalidatePath("/dashboard/vehicles")
@@ -402,32 +249,32 @@ export async function updateVehicle(
   redirect(`/dashboard/vehicles/${id}`)
 }
 
+/**
+ * Elimina el vehículo. Si tiene reservas, el API no lo borra: lo pone en
+ * mantenimiento (sale del catálogo) y conserva el historial.
+ */
 export async function deleteVehicle(
   id: string,
-): Promise<{ ok: boolean; error?: string }> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return { ok: false, error: "Tu sesión ha expirado." }
+): Promise<{ ok: boolean; error?: string; message?: string }> {
+  const current = await getVehicleById(id)
+  if (!current) return { ok: false, error: "El vehículo no existe o fue eliminado." }
 
-  const { data: veh } = await supabase
-    .from("vehicles")
-    .select("image_urls")
-    .eq("id", id)
-    .maybeSingle()
-
-  const { error } = await supabase.from("vehicles").delete().eq("id", id)
-  if (error) {
+  let result: { desactivado: boolean; mensaje: string }
+  try {
+    result = await api(`/vehiculos/${encodeURIComponent(id)}`, { method: "DELETE" })
+  } catch {
     return { ok: false, error: "No se pudo eliminar el vehículo." }
   }
 
-  const urls = Array.isArray(veh?.image_urls)
-    ? (veh!.image_urls as string[])
-    : []
-  await removeStoragePaths(urls)
+  if (!result.desactivado) await removeImages(current.image_urls)
 
   revalidatePath("/dashboard")
   revalidatePath("/dashboard/vehicles")
-  return { ok: true }
+  revalidatePath(`/dashboard/vehicles/${id}`)
+  return {
+    ok: true,
+    message: result.desactivado
+      ? "Tiene reservas, así que se puso en mantenimiento en lugar de eliminarlo."
+      : undefined,
+  }
 }

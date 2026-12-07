@@ -16,34 +16,13 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { createClient } from "@/lib/supabase/client"
+import { loginAction } from "@/app/actions/auth"
 import { GoogleSignInButton } from "@/components/google-signin-button"
 
 type FieldErrors = {
   email?: string
   password?: string
   form?: string
-}
-
-function translateSignInError(message: string): string {
-  const lower = message.toLowerCase()
-  if (
-    lower.includes("invalid login credentials") ||
-    lower.includes("invalid email or password") ||
-    lower.includes("invalid credentials")
-  ) {
-    return "Correo o contraseña incorrectos."
-  }
-  if (lower.includes("email not confirmed")) {
-    return "Confirma tu correo antes de iniciar sesión."
-  }
-  if (lower.includes("user not found")) {
-    return "Correo o contraseña incorrectos."
-  }
-  if (lower.includes("rate limit")) {
-    return "Demasiados intentos. Espera un momento e inténtalo de nuevo."
-  }
-  return "No se pudo iniciar sesión. Inténtalo de nuevo."
 }
 
 export function LoginForm({ redirectTo }: { redirectTo?: string }) {
@@ -79,48 +58,14 @@ export function LoginForm({ redirectTo }: { redirectTo?: string }) {
     if (Object.keys(validation).length > 0) return
 
     setIsPending(true)
-    const supabase = createClient()
-
-       const { data, error } = await supabase.auth.signInWithPassword({
-         email: email.trim(),
-         password,
-       });
-
-       if (error) {
-         setErrors({ form: translateSignInError(error.message) });
-         setIsPending(false);
-         return;
-       }
-
-       const userId = data.user?.id;
-
-       if (!userId) {
-         setErrors({ form: "No se pudo obtener la información del usuario." });
-         setIsPending(false);
-         return;
-       }
-
-       const { data: profile, error: profileError } = await supabase
-         .from("profiles")
-         .select("role")
-         .eq("id", userId)
-         .single();
-
-       if (profileError || !profile) {
-         setErrors({
-           form: "No se pudo obtener el tipo de usuario.",
-         });
-         setIsPending(false);
-         return;
-       }
-
-       if (profile.role === "cliente") {
-         router.push(redirectTo || "/catalogo");
-       } else {
-         router.push("/dashboard");
-       }
-
-       router.refresh();
+    const result = await loginAction({ email, password, next: redirectTo })
+    if (!result.ok) {
+      setErrors({ form: result.error })
+      setIsPending(false)
+      return
+    }
+    router.replace(result.redirectTo)
+    router.refresh()
   }
 
   return (
@@ -201,7 +146,7 @@ export function LoginForm({ redirectTo }: { redirectTo?: string }) {
 
       <Divider>O</Divider>
 
-      <GoogleSignInButton mode="signin" />
+      <GoogleSignInButton mode="signin" next={redirectTo} />
 
       <div className="flex flex-col items-center gap-1 text-sm text-muted-foreground">
         <Link

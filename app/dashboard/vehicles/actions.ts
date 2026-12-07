@@ -26,6 +26,6 @@ export async function updateVehicle(
 
 export async function deleteVehicle(
   id: string,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; message?: string }> {
   return deleteVehicleService(id)
 }
