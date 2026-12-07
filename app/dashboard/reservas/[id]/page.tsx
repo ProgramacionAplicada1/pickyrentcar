@@ -217,6 +217,7 @@ export default async function ReservationDetailPage({ params }: Props) {
                 status={reservation.status}
                 paymentInReview={paymentInReview}
                 paymentDueAt={reservation.payment_due_at}
+                startDate={reservation.start_date}
               />
             </section>
 
